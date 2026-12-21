@@ -108,3 +108,48 @@ export function markImage(kind: IconKind, filled: boolean): HTMLImageElement {
 export function marksReady(): Promise<unknown> {
     return Promise.all(loading)
 }
+
+/**
+ * Places marks that would cover each other side by side: e.g. a meal of
+ * 60g and a dose of 6 units at the same time, which are at the same spot
+ * on the chart. Marks of the same kind at the very same spot stay on top
+ * of each other (an entry that a change left as it was). Marks keep their
+ * order; a group stays centred on its spot, but within the left edge.
+ * @param marks - centres of the marks in pixels, and their kind
+ * @param left - left edge of the chart, in pixels
+ * @returns the horizontal position of each mark
+ */
+export function spreadMarks(marks: { x: number, y: number, kind?: string }[],
+    left = -Infinity, size = MARK_SIZE): number[] {
+    const result = marks.map((mark) => mark.x)
+    const near = (a: number, b: number, distance: number) =>
+        Math.abs(marks[a].x - marks[b].x) < distance && Math.abs(marks[a].y - marks[b].y) < distance
+    // groups of marks that touch, each in places that are shown side by side
+    const groups: number[][][] = []
+    marks.forEach((_mark, i) => {
+        const group = groups.find((places) => near(places[0][0], i, size + 4))
+        if (!group) {
+            groups.push([[i]])
+            return
+        }
+        const place = group.find((members) =>
+            marks[members[0]].kind === marks[i].kind && near(members[0], i, 3))
+        if (place) {
+            place.push(i)
+        }
+        else {
+            group.push([i])
+        }
+    })
+    for (const group of groups) {
+        if (group.length < 2) {
+            continue
+        }
+        const step = size + 2
+        const all = group.flat()
+        const centre = all.reduce((sum, i) => sum + marks[i].x, 0) / all.length
+        const start = Math.max(centre - step * (group.length - 1) / 2, left + size / 2)
+        group.forEach((place, k) => place.forEach((i) => { result[i] = start + k * step }))
+    }
+    return result
+}

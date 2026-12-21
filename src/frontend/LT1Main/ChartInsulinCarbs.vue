@@ -26,7 +26,36 @@ import {
 import AccordionBox from './AccordionBox.vue'
 import ChartLegend from './ChartLegend.vue'
 import ChartHelp from './ChartHelp.vue'
-import { IconKind, iconUrl, markImage, marksReady } from '../util/EventIcons.js'
+import { IconKind, iconUrl, markImage, marksReady, spreadMarks } from '../util/EventIcons.js'
+
+/** places marks that would cover each other side by side */
+const spreadMarksPlugin = {
+    id: "spreadMarks",
+    beforeDatasetsDraw(chart: Chart) {
+        const elements: { x: number }[] = []
+        const centres: { x: number, y: number, kind: string }[] = []
+        chart.data.datasets.forEach((dataset, index) => {
+            const style = (<{ pointStyle?: unknown }>dataset).pointStyle
+            if (!chart.isDatasetVisible(index) || typeof style !== "object" || !style) {
+                return
+            }
+            const meta = chart.getDatasetMeta(index)
+            const xScale = chart.scales[meta.xAxisID!]
+            const yScale = chart.scales[meta.yAxisID!]
+            meta.data.forEach((element, i) => {
+                const point = <{ x: number, y: number }>(<unknown>meta._parsed[i])
+                elements.push(<{ x: number }><unknown>element)
+                centres.push({
+                    x: xScale.getPixelForValue(point.x),
+                    y: yScale.getPixelForValue(point.y),
+                    // insulin, food or background insulin, by their scales
+                    kind: meta.yAxisID!,
+                })
+            })
+        })
+        spreadMarks(centres, chart.chartArea.left).forEach((x, i) => { elements[i].x = x })
+    },
+}
 import { LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { amountLabelsPlugin, TIME_AXIS } from '../util/ChartLabels.js'
 
@@ -91,7 +120,7 @@ export default defineComponent({
             plugins: [
                 // the legend as checkboxes, for keyboards and screen readers
                 legendLinesPlugin((lines) => { this.lines = lines }),
-                exercisePlugin, hoverLinePlugin,
+                exercisePlugin, hoverLinePlugin, spreadMarksPlugin,
                 // amounts of quick-acting insulin, meals and background insulin
                 amountLabelsPlugin((dataset, index, value) => {
                     const role = (<RunDataset>dataset).runRole
@@ -202,6 +231,9 @@ export default defineComponent({
                         min: 0,
                         ticks: { stepSize: 1 },
                         suggestedMax: 2,
+                        // room above the largest dose, so that its mark
+                        // is not cut off at the top of the chart
+                        grace: "20%",
                         afterFit: fixAxisWidth,
                     },
                     yG: {
@@ -209,6 +241,8 @@ export default defineComponent({
                         position: 'right',
                         min: 0,
                         suggestedMax: 30,
+                        // room above the largest meal, as for doses
+                        grace: "20%",
                         ticks: { stepSize: 10 },
                         grid: { drawOnChartArea: false },
                         afterFit: fixAxisWidth,
@@ -430,6 +464,8 @@ export default defineComponent({
                     backgroundColor: colors['THURed'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("bolus", true),
+                    // on top of the original day, where an entry is unchanged
+                    order: -1,
                 },
                 {
                     ...tag, runRole: "meal",
@@ -439,6 +475,8 @@ export default defineComponent({
                     backgroundColor: colors['THUDarkBlue'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("carbs", true),
+                    // on top of the original day, where an entry is unchanged
+                    order: -1,
                 },
                 {
                     ...tag, runRole: "longacting",
@@ -449,6 +487,8 @@ export default defineComponent({
                     backgroundColor: colors['THUGreen'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("longacting", true),
+                    // on top of the original day, where an entry is unchanged
+                    order: -1,
                 },
                 {
                     ...tag, runRole: "iob",

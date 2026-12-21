@@ -6,7 +6,7 @@
  */
 
 import { expect } from 'chai'
-import { ICON_COLORS, ICON_PATHS, iconSvg, iconUrl } from '../../src/frontend/util/EventIcons.js'
+import { ICON_COLORS, ICON_PATHS, MARK_SIZE, iconSvg, iconUrl, spreadMarks } from '../../src/frontend/util/EventIcons.js'
 import { PATIENT_EVENT_TYPES } from '../../src/types/PatientEvent.js'
 import { TOUR_CHANGE_STEP, TOUR_SCENARIO, TOUR_SCENARIO_STEP, TOUR_STEPS } from '../../src/frontend/util/TourSteps.js'
 import { getTeachingScenarios } from '../../src/common/TeachingScenarios.js'
@@ -54,6 +54,43 @@ describe("EventIcons", () => {
     it("should give the plain drawing without a badge, as an address for images", () => {
         expect(iconSvg("carbs")).not.to.match(/<circle|<rect/)
         expect(iconUrl("carbs")).to.match(/^data:image\/svg\+xml,%3Csvg/)
+    })
+})
+
+describe("spreadMarks", () => {
+    it("should leave marks that do not touch where they are", () => {
+        expect(spreadMarks([{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 10, y: 80 }]))
+            .to.deep.equal([10, 100, 10])
+    })
+
+    it("should place a dose and a meal at the same spot side by side, around the spot", () => {
+        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 300, y: 50, kind: "dose" },
+            { x: 100, y: 52, kind: "meal" }])
+        expect(xs[1]).to.equal(300)
+        expect(xs[2] - xs[0]).to.be.at.least(MARK_SIZE)
+        expect((xs[0] + xs[2]) / 2).to.equal(100)
+    })
+
+    it("should keep an entry that a change left as it was on top of the original", () => {
+        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "meal" },
+            { x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "meal" }])
+        expect(xs[0]).to.equal(xs[2])
+        expect(xs[1]).to.equal(xs[3])
+        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
+        // alone, they stay where they are
+        expect(spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "dose" }]))
+            .to.deep.equal([100, 100])
+    })
+
+    it("should separate doses of the same kind that nearly cover each other", () => {
+        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 60, kind: "dose" }])
+        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
+    })
+
+    it("should keep whole marks within the left edge", () => {
+        const xs = spreadMarks([{ x: 40, y: 50, kind: "dose" }, { x: 40, y: 50, kind: "meal" }], 40)
+        expect(xs[0]).to.equal(40 + MARK_SIZE / 2)
+        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
     })
 })
 
