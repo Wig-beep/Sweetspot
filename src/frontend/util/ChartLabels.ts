@@ -119,7 +119,7 @@ export function amountLabelsPlugin(
     return {
         id: "amountLabels",
         afterDatasetsDraw(chart) {
-            const drawn = new Set<string>()
+            const drawn: { x: number, y: number, text: string }[] = []
             chart.data.datasets.forEach((dataset, index) => {
                 if (!chart.isDatasetVisible(index)) return
                 const meta = chart.getDatasetMeta(index)
@@ -131,9 +131,11 @@ export function amountLabelsPlugin(
                     if (!text || !element) return
                     const x = Math.round(element.x)
                     const y = Math.round(element.y) - 17
-                    const key = `${Math.round(x / 4)}:${Math.round(y / 4)}:${text}`
-                    if (drawn.has(key)) return
-                    drawn.add(key)
+                    // one label for marks with the same amount that touch
+                    // (e.g. a dose that a change moved by a few minutes)
+                    if (drawn.some((d) => d.text === text
+                        && Math.abs(d.x - x) < 16 && Math.abs(d.y - y) < 8)) return
+                    drawn.push({ x, y, text })
                     drawLabel(chart, text, x, Math.max(y, chart.chartArea.top + 6))
                 })
             })

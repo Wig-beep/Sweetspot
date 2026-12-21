@@ -129,7 +129,7 @@ test.describe('safety information', () => {
         await open(page)
         await page.getByRole('radio', { name: 'Treating a hypo' }).check()
         await expect(page.getByRole('status')).toContainText('Original day:')
-        await expect(page.locator('.own-data-notice')).toHaveCount(0)
+        await expect(page.locator('.ss-warning.own-data-notice')).toHaveCount(0)
     })
 })
 
@@ -289,9 +289,9 @@ test.describe('pictures and help', () => {
         const legend = page.locator('.chart-legend').nth(1)
         const symbol = async (name: string) => decodeURIComponent((await legend
             .getByRole('button', { name, exact: true }).locator('img').getAttribute('src'))!)
-        const syringe = await symbol('Line: Quick-acting insulin')
-        const food = await symbol('Line: Meal')
-        const background = await symbol('Line: Background injection')
+        const syringe = await symbol('Marks: Quick-acting insulin')
+        const food = await symbol('Marks: Meal')
+        const background = await symbol('Marks: Background injection')
         expect(syringe).toContain('<svg')
         expect(food).not.toEqual(syringe)
         // round for quick-acting, square for background: not only colour
@@ -301,7 +301,7 @@ test.describe('pictures and help', () => {
         // after a change, the original day has white marks
         await tryChange(page, '1 correction, then wait')
         await expect(page.getByRole('status')).toContainText('With change')
-        expect(await symbol('Line: Original quick-acting insulin')).toContain('fill="#ffffff"')
+        expect(await symbol('Marks: Original quick-acting insulin')).toContain('fill="#ffffff"')
 
         // the same pictures in the timeline
         const edit = page.getByRole('button', { name: 'Edit the day yourself' })
@@ -335,72 +335,260 @@ test.describe('pictures and help', () => {
         expect(await accessibilityViolations(page)).toEqual([])
     })
 
-    test('the tour goes through the page on a practice day', async ({ page }) => {
+    test('the tour goes through the page on a practice scenario', async ({ page }) => {
         await open(page)
         const start = page.getByRole('button', { name: 'Take the tour' })
         await start.focus()
         await page.keyboard.press('Enter')
         const tour = page.getByRole('dialog')
-        await expect(tour).toContainText('Tour: step 1 of 11')
+        await expect(tour).toContainText('Tour, part 1 of 11')
         await expect(tour.getByRole('heading')).toHaveText('Welcome to SweetSpot')
+        // read out with the name of the panel, when focus moves into it
+        await expect(tour).toHaveAccessibleDescription(/on a practice scenario/)
         // the page can still be used: the tour does not trap the keyboard
         await expect(tour).toHaveAttribute('aria-modal', 'false')
         const next = tour.getByRole('button', { name: 'Next' })
         await expect(next).toBeFocused()
         await expect(tour.getByRole('button', { name: 'Back' })).toBeDisabled()
-
-        // a practice day is opened, and its card marked
-        await page.keyboard.press('Enter')
-        await expect(tour.getByRole('heading')).toHaveText('1. Choose a practice day')
-        await expect(page.getByRole('radio', { name: 'Taking correction doses too close together' })).toBeChecked()
-        await expect(page.locator('.tour-target')).toHaveClass(/scenario-choice/)
+        // its scenario is open from the start
+        const scenario = page.getByRole('radio', { name: 'Taking correction doses too close together' })
+        await expect(scenario).toBeChecked()
         await expect(page.getByRole('status')).toContainText('Original day: 51% in range')
 
-        const titles = ['2. Read the story', '3. The main result', '4. The glucose chart',
-            '5. The insulin and food chart']
+        await page.keyboard.press('Enter')
+        await expect(tour.getByRole('heading')).toHaveText('Choose a practice scenario')
+        await expect(page.locator('[data-tour-target]')).toContainText('Taking correction doses too close together')
+        await expect(page.locator('[data-tour-target]')).toHaveCount(1)
+
+        // a section that was folded away is opened when the tour gets to it
+        await page.getByRole('button', { name: 'Insulin and food' }).click()
+        const titles = ['Read the story', 'The main result', 'The glucose chart',
+            'The insulin and food chart']
         for (const title of titles) {
             await next.click()
             await expect(tour.getByRole('heading')).toHaveText(title)
-            await expect(page.locator('.tour-target')).toHaveCount(1)
+            await expect(page.locator('[data-tour-target]')).toHaveCount(1)
         }
-        await expect(page.locator('.tour-target')).toContainText('Insulin and food')
-        expect(await accessibilityViolations(page)).toEqual([])
+        await expect(page.locator('[data-tour-target]')).toContainText('Insulin and food')
+        await expect(page.getByRole('button', { name: 'Insulin and food' })).toHaveAttribute('aria-expanded', 'true')
+        // (once the section has unfolded)
+        await expect.poll(() => accessibilityViolations(page)).toEqual([])
 
-        // a change is tried for the learner, so that there are two days to compare
+        // a change is tried, so that there are two days to compare
         await next.click()
-        await expect(tour.getByRole('heading')).toHaveText('6. Try a change')
+        await expect(tour.getByRole('heading')).toHaveText('Try a change')
         await expect(page.getByRole('status')).toContainText('With change (1 correction, then wait)')
         await next.click()
-        await expect(tour.getByRole('heading')).toHaveText('7. Compare the two days')
-        await expect(page.locator('.tour-target .result-tile')).toHaveCount(2)
+        await expect(tour.getByRole('heading')).toHaveText('Compare the two days')
+        await expect(page.locator('[data-tour-target] .result-tile')).toHaveCount(2)
+        // the part of a step is below the panel or above it, not under it
+        // (once the page has scrolled to it)
+        await expect.poll(async () => {
+            const panel = (await tour.boundingBox())!
+            const target = (await page.locator('[data-tour-target]').boundingBox())!
+            return target.y >= panel.y + panel.height - 1 || target.y + target.height <= panel.y + 1
+        }).toBe(true)
         await tour.getByRole('button', { name: 'Back' }).click()
-        await expect(tour.getByRole('heading')).toHaveText('6. Try a change')
-        for (const title of ['7. Compare the two days', '8. The day summary',
-            '9. Check what you learned', 'One thing to remember']) {
+        await expect(tour.getByRole('heading')).toHaveText('Try a change')
+        for (const title of ['Compare the two days', 'The day summary',
+            'Check what you learned', 'One thing to remember']) {
             await next.or(tour.getByRole('button', { name: 'Finish' })).click()
             await expect(tour.getByRole('heading')).toHaveText(title)
         }
         await expect(tour).toContainText('It cannot tell you what dose to take')
-        await expect(page.locator('.tour-target')).toHaveCount(0)
+        await expect(page.locator('[data-tour-target]')).toHaveCount(0)
         await tour.getByRole('button', { name: 'Finish' }).click()
         await expect(tour).toHaveCount(0)
         await expect(start).toBeFocused()
+        // the scenario stays open, without the change of the tour
+        await expect(scenario).toBeChecked()
+        await expect(page.getByRole('status')).toContainText('Original day: 51% in range')
+        await expect(page.getByRole('status')).not.toContainText('With change')
+        await expect(page.locator('body')).not.toHaveClass(/has-tour/)
     })
 
-    test('the tour can be ended at any step, and keeps a day that is already open', async ({ page }) => {
+    test('the tour uses its own scenario, and gives back the day that was open', async ({ page }) => {
         await open(page)
-        await page.getByRole('radio', { name: 'Treating a hypo' }).check()
+        // a scenario that the simulation cannot show, with a change tried
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
         await expect(page.getByRole('status')).toContainText('Original day:')
+        await tryChange(page, 'Half the usual dose for the beer')
+        await expect(page.getByRole('status')).toContainText('With change (Half the usual dose for the beer)')
+        const before = (await page.getByRole('status').first().textContent())!.trim()
+
         await page.getByRole('button', { name: 'Take the tour' }).click()
         const tour = page.getByRole('dialog')
-        await tour.getByRole('button', { name: 'Next' }).click()
-        await tour.getByRole('button', { name: 'Next' }).click()
-        await expect(page.locator('.tour-target')).toHaveCount(1)
-        // the learner's day is kept
-        await expect(page.getByRole('radio', { name: 'Treating a hypo' })).toBeChecked()
+        const next = tour.getByRole('button', { name: 'Next' })
+        await expect(page.getByRole('radio', { name: 'Taking correction doses too close together' })).toBeChecked()
+        for (let part = 0; part < 7; part++) {
+            await next.click()
+        }
+        await expect(tour.getByRole('heading')).toHaveText('Compare the two days')
+        // never a correction dose after alcohol, shown as an improvement
+        await expect(page.getByRole('status')).toContainText('With change (1 correction, then wait)')
+        await expect(page.getByText('More time in range here does not mean')).toHaveCount(0)
+
+        // Escape elsewhere on the page keeps its meaning there
+        await page.getByRole('radio', { name: 'Treating a hypo' }).focus()
+        await page.keyboard.press('Escape')
+        await expect(tour).toBeVisible()
+        await next.focus()
         await page.keyboard.press('Escape')
         await expect(tour).toHaveCount(0)
-        await expect(page.locator('.tour-target')).toHaveCount(0)
+        await expect(page.locator('[data-tour-target]')).toHaveCount(0)
+
+        // the day is back, with its change
+        await expect(page.getByRole('radio', { name: 'Drinking alcohol' })).toBeChecked()
+        await expect(page.getByRole('status').first()).toHaveText(before)
+        await expect(page.locator('.results-caution')).toBeVisible()
+    })
+
+    test('the tour gives back a day of own data', async ({ page }) => {
+        await open(page)
+        await page.getByLabel('Upload a file').setInputFiles(sampleMDI)
+        await expect(page.getByText('Using SampleDayMDI.csv (SweetSpot CSV file)')).toBeVisible()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        const before = (await page.getByRole('status').first().textContent())!.trim()
+        await expect(page.locator('.ss-warning.own-data-notice')).toBeVisible()
+
+        await page.getByRole('button', { name: 'Take the tour' }).click()
+        const tour = page.getByRole('dialog')
+        // the tour is not about the learner's own day
+        await expect(page.locator('.ss-warning.own-data-notice')).toHaveCount(0)
+        for (let part = 0; part < 9; part++) {
+            await tour.getByRole('button', { name: 'Next' }).click()
+            // every part of the tour has its part of the page
+            await expect(page.locator('[data-tour-target]')).toHaveCount(1)
+        }
+        await tour.getByRole('button', { name: 'End the tour' }).click()
+        await expect(page.locator('.ss-warning.own-data-notice')).toBeVisible()
+        await expect(page.getByRole('radio', { name: 'Taking correction doses too close together' })).not.toBeChecked()
+        await expect(page.getByRole('status').first()).toHaveText(before)
+        await expect(page.getByText('Using SampleDayMDI.csv (SweetSpot CSV file)')).toBeVisible()
+    })
+})
+
+/** a mark on the insulin and food chart, as drawn (see ChartMarks) */
+type Mark = { kind: string, filled: boolean, time: number, amount: number, x: number, y: number, ready: boolean }
+
+/** the marks drawn on the insulin and food chart, and the size of its canvas */
+async function drawnMarks(page: Page) {
+    const canvas = page.locator('.insulin-food-chart canvas')
+    await expect(canvas).toHaveAttribute('data-marks', /kind/)
+    const marks: Mark[] = JSON.parse((await canvas.getAttribute('data-marks'))!)
+    const box = (await canvas.boundingBox())!
+    return { marks, width: box.width, height: box.height }
+}
+
+/** half the size of a mark, in pixels */
+const HALF_MARK = 12
+
+/** whether two marks touch */
+function touching(a: Mark, b: Mark) {
+    return Math.abs(a.x - b.x) < 2 * HALF_MARK && Math.abs(a.y - b.y) < 2 * HALF_MARK
+}
+
+/** checks what must hold for all marks on the chart */
+function checkMarks({ marks, width, height }: { marks: Mark[], width: number, height: number }, what: string) {
+    expect(marks.length, what).toBeGreaterThan(0)
+    for (const mark of marks) {
+        // drawn, and whole
+        expect(mark.ready, `${what}: picture of ${mark.kind}`).toBe(true)
+        expect(mark.x - HALF_MARK, `${what}: ${mark.kind} at the left`).toBeGreaterThanOrEqual(0)
+        expect(mark.x + HALF_MARK, `${what}: ${mark.kind} at the right`).toBeLessThanOrEqual(width)
+        expect(mark.y - HALF_MARK, `${what}: ${mark.kind} at the top`).toBeGreaterThanOrEqual(0)
+        expect(mark.y + HALF_MARK, `${what}: ${mark.kind} at the bottom`).toBeLessThanOrEqual(height)
+    }
+    for (const a of marks) {
+        for (const b of marks) {
+            // at their time: later is further right, the same time is the same place
+            if (a.time < b.time) {
+                expect(a.x, `${what}: ${a.kind} before ${b.kind}`).toBeLessThanOrEqual(b.x)
+            }
+            if (a.time === b.time) {
+                expect(Math.abs(a.x - b.x), `${what}: ${a.kind} and ${b.kind} at the same time`).toBeLessThanOrEqual(1)
+            }
+            // food, doses and background insulin never cover each other
+            if (a.kind !== b.kind) {
+                expect(touching(a, b), `${what}: ${a.kind} (${a.amount}) on ${b.kind} (${b.amount})`).toBe(false)
+            }
+        }
+    }
+}
+
+test.describe('marks on the insulin and food chart', () => {
+
+    test('are at their time, whole and not on each other, in every scenario', async ({ page }) => {
+        await open(page)
+        const names = await page.locator('.scenario-option .scenario-text > :first-child').allTextContents()
+        expect(names.length).toBe(7)
+        for (const name of names) {
+            await page.getByRole('radio', { name: name.trim() }).check()
+            await expect(page.getByRole('status')).toContainText('Original day:')
+            const day = await drawnMarks(page)
+            checkMarks(day, name.trim())
+            expect(day.marks.every((mark) => mark.filled), name).toBe(true)
+        }
+    })
+
+    test('show a dose that is moved at its new time, next to the original', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'When to take your mealtime insulin' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        for (const change of ['15 minutes before eating', '30 minutes after eating', '1 hour after eating']) {
+            await tryChange(page, change)
+            await expect(page.getByRole('status')).toContainText(`With change (${change})`)
+            await expect(page.locator('.insulin-food-chart canvas')).toHaveAttribute('data-marks', /"filled":false/)
+            const day = await drawnMarks(page)
+            checkMarks(day, change)
+            const dose = (filled: boolean) => day.marks.find((m) => m.kind === 'bolus' && m.filled === filled)!
+            const meal = day.marks.find((m) => m.kind === 'carbs' && m.filled)!
+            // the original dose is with the meal
+            expect(dose(false).time).toBe(meal.time)
+            expect(dose(false).x).toBe(meal.x)
+            // the changed dose is on its side of the meal, as far as its time says
+            const minutes = (dose(true).time - meal.time) / 60000
+            expect(minutes).toBe(change.startsWith('15') ? -15 : change.startsWith('30') ? 30 : 60)
+            expect(Math.sign(dose(true).x - meal.x)).toBe(Math.sign(minutes))
+        }
+    })
+
+    test('are really drawn: the picture of a meal and of a dose at the same time', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'When to take your mealtime insulin' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        const { marks } = await drawnMarks(page)
+        const colours: Record<string, number[]> = { carbs: [0, 49, 96], bolus: [202, 9, 40], longacting: [30, 120, 70] }
+        for (const kind of Object.keys(colours)) {
+            const mark = marks.find((m) => m.kind === kind)!
+            // a point of the mark beside its drawing has the colour of its kind
+            const pixel = await page.locator('.insulin-food-chart canvas').evaluate((canvas: HTMLCanvasElement, at) => {
+                const ratio = canvas.width / canvas.clientWidth
+                const data = canvas.getContext('2d')!.getImageData(
+                    Math.round((at.x - 8.5) * ratio), Math.round(at.y * ratio), 1, 1).data
+                return [data[0], data[1], data[2]]
+            }, mark)
+            for (let i = 0; i < 3; i++) {
+                expect(Math.abs(pixel[i] - colours[kind][i]), `${kind}: ${pixel}`).toBeLessThan(40)
+            }
+        }
+    })
+
+    test('stay whole on a day that starts with a meal and a dose', async ({ page }) => {
+        await open(page)
+        await upload(page, 'day.csv', [
+            'time,type,value',
+            '2026-03-02T08:00,carbs,60',
+            '2026-03-02T08:00,bolus,6',
+            '2026-03-02T12:30,carbs,50',
+            '2026-03-02T12:30,bolus,5',
+            '2026-03-02T22:00,longacting,16',
+            '2026-03-02T22:00,carbs,15',
+        ].join('\n'))
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        const day = await drawnMarks(page)
+        expect(day.marks.length).toBe(6)
+        checkMarks(day, 'own day')
     })
 })
 
@@ -941,7 +1129,7 @@ test.describe('layout and accessibility', () => {
         // one legend for each chart: colours, lines with their symbols, and the target range
         await expect(glucose).toContainText('High (above 10)')
         await expect(glucose).toContainText('Target range 3.9–10.0')
-        await expect(insulin.getByRole('button', { name: 'Line: Original meal', exact: true })).toBeVisible()
+        await expect(insulin.getByRole('button', { name: 'Marks: Original meal', exact: true })).toBeVisible()
         expect(await glucose.locator('img').first().getAttribute('src')).toMatch(/^data:image\/png/)
     })
 

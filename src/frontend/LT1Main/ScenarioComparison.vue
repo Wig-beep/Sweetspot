@@ -131,15 +131,21 @@ export default defineComponent({
             <ul>
                 <li>
                     <span class="help-band"></span>
-                    <span>Time in range is the part of the day when glucose was between 3.9 and 10mmol/L. More is better.</span>
+                    <span>Time in range is the part of the day when glucose was between 3.9 and 10mmol/L.
+                        <template v-if="!noVerdict">More is better.</template></span>
                 </li>
                 <li>
                     <span class="help-line" style="border-color: rgb(194, 1, 18)"></span>
-                    <span>Time low is the part of the day when glucose was below 3.9mmol/L. Less is better. A low matters more than a high.</span>
+                    <span>Time low is the part of the day when glucose was below 3.9mmol/L.
+                        <template v-if="!noVerdict">Less is better.</template></span>
                 </li>
                 <li>
                     <span class="help-line" style="border-color: rgb(90, 150, 250)"></span>
                     <span>Time high is the part of the day when glucose was above 10mmol/L.</span>
+                </li>
+                <li v-if="noVerdict">
+                    <span class="help-tip">Take care</span>
+                    <span>The simulation cannot show the main effect in this scenario. More time in range here does not mean a choice is safer.</span>
                 </li>
                 <li>
                     <span class="help-tip">Tip</span>

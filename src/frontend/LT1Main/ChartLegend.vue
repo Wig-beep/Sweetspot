@@ -26,6 +26,8 @@ export default defineComponent({
             type: Array as PropType<ColourKey[]>,
             default: () => [],
         },
+        /** name of the list, for screen readers */
+        name: { type: String, default: "Legend" },
     },
 
     emits: ["toggle", "hover"],
@@ -37,6 +39,12 @@ export default defineComponent({
     methods: {
         /** names without units, which the axes of the chart give */
         short: shortLegendLabel,
+        /** emphasis with a mouse only: after a tap, it would stay */
+        pointerOver(event: PointerEvent, index: number) {
+            if (event.pointerType === "mouse") {
+                this.$emit("hover", index)
+            }
+        },
     },
 
     computed: {
@@ -50,7 +58,7 @@ export default defineComponent({
 
 <template>
     <div v-if="lines.length || keys.length" class="chart-legend">
-        <ul aria-label="Legend">
+        <ul :aria-label="name">
             <li v-for="key in keys" :key="key.text" class="legend-entry">
                 <span class="legend-colour" :style="{ borderColor: key.color }" aria-hidden="true"></span>
                 {{ key.text }}
@@ -59,11 +67,11 @@ export default defineComponent({
                 <button v-if="line.toggles" type="button" class="legend-entry legend-toggle"
                     :class="{ 'is-hidden': !line.shown }" :aria-pressed="line.shown"
                     @click="$emit('toggle', line.index)"
-                    @mouseenter="$emit('hover', line.index)" @mouseleave="$emit('hover', null)"
+                    @pointerenter="pointerOver($event, line.index)" @pointerleave="$emit('hover', null)"
                     @focus="$emit('hover', line.index)" @blur="$emit('hover', null)">
                     <img v-if="line.symbol" :src="line.symbol" alt="" :height="size.height" />
                     <!-- changes have buttons of the same name in the scenario -->
-                    <span class="visually-hidden">Line:</span>
+                    <span class="visually-hidden">{{ line.isMark ? "Marks:" : "Line:" }}</span>
                     <span class="legend-name">{{ short(line.text) }}</span>
                     <span v-if="!line.shown" class="visually-hidden">(hidden)</span>
                 </button>
@@ -73,7 +81,7 @@ export default defineComponent({
                 </span>
             </li>
         </ul>
-        <p v-if="canToggle" class="legend-hint no-print">Select a line in the legend to hide or show it.</p>
+        <p v-if="canToggle" class="legend-hint no-print">Select a name in the legend to hide or show it.</p>
     </div>
 </template>
 

@@ -615,6 +615,11 @@ input[type=button]:focus-visible {
     margin-top: 1rem;
 }
 
+/* with rows of marks for meals and background insulin above the curves */
+.canvas-chart.insulin-food-chart {
+    height: 330px;
+}
+
 @media screen and (max-width: 480px) {
     .box {
         padding: 0.75rem;
@@ -682,7 +687,10 @@ text.axis-label {
 @media (forced-colors: active) {
     .tir-bar span,
     .tir-swatch,
-    .key-line {
+    .legend-colour,
+    .help-line,
+    .help-band,
+    .help-dot {
         forced-color-adjust: none;
     }
 }

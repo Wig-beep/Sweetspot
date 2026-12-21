@@ -6,9 +6,10 @@
  */
 
 import { expect } from 'chai'
-import { ICON_COLORS, ICON_PATHS, MARK_SIZE, iconSvg, iconUrl, spreadMarks } from '../../src/frontend/util/EventIcons.js'
+import { ICON_COLORS, ICON_PATHS, MARK_SIZE, iconSvg, iconUrl } from '../../src/frontend/util/EventIcons.js'
+import { ROW_HEIGHT, ROWS_HEIGHT, rowCentre, scaleEndBelowRows } from '../../src/frontend/util/ChartMarks.js'
 import { PATIENT_EVENT_TYPES } from '../../src/types/PatientEvent.js'
-import { TOUR_CHANGE_STEP, TOUR_SCENARIO, TOUR_SCENARIO_STEP, TOUR_STEPS } from '../../src/frontend/util/TourSteps.js'
+import { TOUR_CHANGE_STEP, TOUR_SCENARIO, TOUR_STEPS } from '../../src/frontend/util/TourSteps.js'
 import { getTeachingScenarios } from '../../src/common/TeachingScenarios.js'
 
 /** relative luminance and contrast (WCAG) of #rrggbb colours */
@@ -57,58 +58,58 @@ describe("EventIcons", () => {
     })
 })
 
-describe("spreadMarks", () => {
-    it("should leave marks that do not touch where they are", () => {
-        expect(spreadMarks([{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 10, y: 80 }]))
-            .to.deep.equal([10, 100, 10])
+describe("ChartMarks", () => {
+    it("should have a row for each kind of mark, one below the other", () => {
+        expect(rowCentre(0)).to.be.at.least(MARK_SIZE / 2 + 12)
+        expect(rowCentre(1) - rowCentre(0)).to.equal(ROW_HEIGHT)
+        expect(ROW_HEIGHT).to.be.greaterThan(MARK_SIZE)
     })
 
-    it("should place a dose and a meal at the same spot side by side, around the spot", () => {
-        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 300, y: 50, kind: "dose" },
-            { x: 100, y: 52, kind: "meal" }])
-        expect(xs[1]).to.equal(300)
-        expect(xs[2] - xs[0]).to.be.at.least(MARK_SIZE)
-        expect((xs[0] + xs[2]) / 2).to.equal(100)
+    it("should end the insulin scale so that the largest dose is below the rows", () => {
+        for (const [largest, height] of [[6, 300], [2, 230], [14, 500]]) {
+            const end = scaleEndBelowRows(largest, height)
+            // distance of the largest dose from the top of the chart
+            const fromTop = height * (1 - largest / end)
+            // room for the rows, and for the mark and amount of the dose
+            expect(fromTop, `${largest} in ${height}px`).to.be.at.least(ROWS_HEIGHT + MARK_SIZE / 2 + 17)
+        }
     })
 
-    it("should keep an entry that a change left as it was on top of the original", () => {
-        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "meal" },
-            { x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "meal" }])
-        expect(xs[0]).to.equal(xs[2])
-        expect(xs[1]).to.equal(xs[3])
-        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
-        // alone, they stay where they are
-        expect(spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 50, kind: "dose" }]))
-            .to.deep.equal([100, 100])
-    })
-
-    it("should separate doses of the same kind that nearly cover each other", () => {
-        const xs = spreadMarks([{ x: 100, y: 50, kind: "dose" }, { x: 100, y: 60, kind: "dose" }])
-        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
-    })
-
-    it("should keep whole marks within the left edge", () => {
-        const xs = spreadMarks([{ x: 40, y: 50, kind: "dose" }, { x: 40, y: 50, kind: "meal" }], 40)
-        expect(xs[0]).to.equal(40 + MARK_SIZE / 2)
-        expect(xs[1] - xs[0]).to.be.at.least(MARK_SIZE)
+    it("should keep some of a very low chart for the curves", () => {
+        const end = scaleEndBelowRows(6, 100)
+        expect(end).to.be.finite
+        expect(end).to.be.at.most(4 * 6)
     })
 })
 
 describe("TourSteps", () => {
     const scenarios = getTeachingScenarios(new Date(2026, 0, 5))
 
-    it("should be shown on a scenario with changes to try", () => {
+    it("should be shown on a scenario with changes, a question and results the simulation can show", () => {
         const scenario = scenarios.find((s) => s.id === TOUR_SCENARIO)
         expect(scenario, TOUR_SCENARIO).not.to.be.undefined
         expect(scenario!.whatIfs.length).to.be.greaterThan(0)
         expect(scenario!.quiz).not.to.be.undefined
+        // the tour says that more time in range is better
+        expect(scenario!.simulationLimited).not.to.equal(true)
+        expect(scenario!.insulinSensitivity).to.be.undefined
     })
 
-    it("should open the scenario before the steps that point at it, and try a change before comparing", () => {
-        const first = TOUR_STEPS.findIndex((s) => s.target)
-        expect(TOUR_SCENARIO_STEP).to.be.at.most(first)
-        expect(TOUR_STEPS[TOUR_CHANGE_STEP].title).to.contain("Try a change")
+    it("should try a change before comparing", () => {
+        expect(TOUR_STEPS[TOUR_CHANGE_STEP].title).to.equal("Try a change")
         expect(TOUR_STEPS[TOUR_CHANGE_STEP + 1].title).to.contain("Compare")
+    })
+
+    it("should say that the tour uses a scenario of its own, and gives the day back", () => {
+        expect(TOUR_STEPS[0].text).to.contain("on a practice scenario")
+        expect(TOUR_STEPS[0].text).to.contain("you get it back")
+    })
+
+    it("should use the words of the page, and no numbers in titles (the panel counts)", () => {
+        for (const step of TOUR_STEPS) {
+            expect(step.title).not.to.match(/^\d/)
+            expect(step.title + step.text).not.to.match(/practice day|\bcard\b/)
+        }
     })
 
     it("should begin and end with steps for the whole page, and end with the safety message", () => {

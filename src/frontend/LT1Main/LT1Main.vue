@@ -29,7 +29,7 @@ import { buildInfo } from '../util/BuildInfo.js'
 import PatientTimeline from './PatientTimeline.vue'
 import ScenarioComparison from './ScenarioComparison.vue'
 import GuidedTour from './GuidedTour.vue'
-import { TOUR_STEPS, TOUR_SCENARIO, TOUR_SCENARIO_STEP, TOUR_CHANGE_STEP } from '../util/TourSteps.js'
+import { TOUR_STEPS, TOUR_SCENARIO, TOUR_CHANGE_STEP } from '../util/TourSteps.js'
 import TeachingScenarioPanel from './TeachingScenarioPanel.vue'
 import AccordionBox from './AccordionBox.vue'
 import {
@@ -188,6 +188,13 @@ export default defineComponent({
             /** whether the introduction is shown (on the first visit) */
             showIntro: !introSeen(),
             tourSteps: TOUR_STEPS,
+            /** whether the tour is running */
+            tourRunning: false,
+            /** the day that was open when the tour started, if any */
+            dayBeforeTour: null as null | {
+                original: PatientEvent[], events: PatientEvent[],
+                ownData: boolean, scenarioId: string | null,
+            },
         }
     },
 
@@ -575,32 +582,67 @@ export default defineComponent({
             }
             this.$nextTick(() => (<HTMLElement>this.$refs.introLink)?.focus())
         },
-        /** shows the introduction again */
-        /** starts the tour of the page */
+        /**
+         * Starts the tour of the page. The tour is shown on a practice
+         * scenario of its own, so that all it says is true; the day that
+         * is open is kept, and shown again when the tour ends.
+         */
         startTour(): void {
+            if (!this.tourRunning) {
+                this.dayBeforeTour = this.originalPatientEvents && this.patientEvents ? {
+                    original: structuredClone(toRaw(this.originalPatientEvents)),
+                    events: structuredClone(toRaw(this.patientEvents)),
+                    ownData: this.ownData,
+                    scenarioId: this.activeScenarioId,
+                } : null
+                this.tourRunning = true
+            }
+            const scenario = this.tourScenario()
+            if (scenario) {
+                // (not as loadScenario: a file that was opened stays chosen)
+                this.ownData = false
+                this.activeScenarioId = scenario.id
+                this.setLoggedDay(scenario.events)
+            }
             (<InstanceType<typeof GuidedTour>>this.$refs.tour).start()
         },
-        /**
-         * Prepares a step of the tour: the tour is shown on a real scenario,
-         * so one is opened, and later its first change is tried, unless the
-         * learner has done so already.
-         */
+        /** the scenario the tour is shown on */
+        tourScenario(): TeachingScenario | undefined {
+            return this.scenarios.find((s) => s.id === TOUR_SCENARIO)
+        },
+        /** prepares a step of the tour: at one step, a change is tried */
         tourStep(index: number): void {
-            if (index >= TOUR_SCENARIO_STEP && !this.patientEvents && this.scenarios.length) {
-                // a day on which a change makes a clear difference
-                this.loadScenario(this.scenarios.find((s) => s.id === TOUR_SCENARIO)
-                    ?? this.scenarios[0])
-            }
-            const scenario = this.activeScenario
-            if (index === TOUR_CHANGE_STEP && scenario?.whatIfs.length && !this.isEdited) {
+            const scenario = this.tourScenario()
+            if (index === TOUR_CHANGE_STEP && scenario?.whatIfs.length && !this.isEdited
+                && this.activeScenarioId === scenario.id) {
                 this.patientEvents = structuredClone(toRaw(scenario.whatIfs[0].events))
                 this.run()
             }
         },
-        /** after the tour, focus goes back to where it was started */
+        /**
+         * After the tour, the day that was open before is shown again, as
+         * it was (or the scenario of the tour without its change, if none
+         * was open). Focus goes back to where the tour was started.
+         */
         tourClosed(): void {
+            const before = this.dayBeforeTour
+            this.tourRunning = false
+            this.dayBeforeTour = null
+            if (before) {
+                this.ownData = before.ownData
+                this.activeScenarioId = before.scenarioId
+                this.setLoggedDay(before.original)
+                if (JSON.stringify(before.events) !== JSON.stringify(before.original)) {
+                    this.patientEvents = before.events
+                    this.run()
+                }
+            }
+            else {
+                this.resetToLoggedDay()
+            }
             this.$nextTick(() => (<HTMLElement>(this.$refs.tourButton))?.focus())
         },
+        /** shows the introduction again */
         openIntro(): void {
             this.showIntro = true
             this.$nextTick(() => (<HTMLElement>this.$refs.intro)?.focus())

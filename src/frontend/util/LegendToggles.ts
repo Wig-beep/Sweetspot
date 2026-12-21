@@ -29,6 +29,8 @@ export declare type LegendLine = {
     toggles: boolean
     /** its symbol, as the address of a picture; empty if there is none */
     symbol: string
+    /** whether it stands for marks (of doses or meals) rather than a line */
+    isMark: boolean
 }
 
 /** what a colour of the curves means */
@@ -53,8 +55,18 @@ export function legendItems(chart: Chart): LegendItem[] {
     return items
 }
 
+/** whether the symbol of a legend entry is the picture of a mark */
+function isImage(style: unknown): style is HTMLImageElement {
+    return !!style && typeof style === "object" && "src" in style && !!style.src
+}
+
 /** draws the symbol of a legend entry and returns it as a picture */
 function symbolOf(item: LegendItem): string {
+    const style = item.pointStyle
+    if (isImage(style)) {
+        // the picture of a mark (e.g. the syringe of a dose): used as it is
+        return style.src
+    }
     const { width, height } = SYMBOL_SIZE
     const canvas = document.createElement("canvas")
     const scale = 2
@@ -65,11 +77,6 @@ function symbolOf(item: LegendItem): string {
         return ""
     }
     ctx.scale(scale, scale)
-    const style = item.pointStyle
-    if (style && typeof style === "object" && "src" in style && style.src) {
-        // an image (e.g. the syringe of an insulin dose): used as it is
-        return style.src
-    }
     if (style && typeof style === "object") {
         // a picture, e.g. a line pattern: as large as fits
         const picture = <HTMLCanvasElement>style
@@ -113,6 +120,7 @@ export function legendLinesPlugin(onChange: (lines: LegendLine[]) => void): Plug
                     text: index >= 0 ? chart.data.datasets[index].label ?? item.text : item.text,
                     shown: index < 0 || chart.isDatasetVisible(index),
                     toggles: index >= 0,
+                    isMark: isImage(item.pointStyle),
                 }
             })
             // the symbols are only drawn again when something changed
@@ -121,7 +129,7 @@ export function legendLinesPlugin(onChange: (lines: LegendLine[]) => void): Plug
                 const dataset = <any>chart.data.datasets[line.index] ?? {}
                 const style = <any>item.pointStyle
                 return [line, typeof style === "string" ? style : style?.src ?? "picture",
-                    item.fillStyle, item.strokeStyle, dataset.borderDash, dataset.borderWidth]
+                    item.fillStyle, item.strokeStyle, dataset.borderDash]
             }))
             if (json !== last) {
                 last = json

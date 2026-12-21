@@ -131,7 +131,7 @@ export default defineComponent({
     },
     data() {
         return {
-            /** lines in the legend, shown as checkboxes too */
+            /** lines in the legend, which are buttons that show and hide them */
             lines: [] as LegendLine[],
             preserveOldCurves: true,
             /** period shown, shared with the insulin and food chart */
@@ -533,7 +533,7 @@ export default defineComponent({
                 </li>
                 <li>
                     <span class="help-line" style="border-color: rgb(128, 128, 128); border-top-style: dashed"></span>
-                    <span>After you try a change, the dashed line is the original day. The solid line is the day with the change.</span>
+                    <span>After you try a change, the dashed line is the original day. The solid line is the day with the latest change. The legend names each line.</span>
                 </li>
                 <li>
                     <span class="help-tip">Tip</span>
@@ -541,7 +541,8 @@ export default defineComponent({
                 </li>
             </ul>
         </ChartHelp>
-        <ChartLegend :lines="lines" :keys="colourKeys" @toggle="toggleLine" @hover="emphasize" />
+        <ChartLegend :lines="lines" :keys="colourKeys" name="Legend of the glucose chart"
+            @toggle="toggleLine" @hover="emphasize" />
         <div class="canvas-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>
         </div>

@@ -9,7 +9,8 @@ Ideally, include people who use assistive technology in the usability session (#
 
 ## Journeys to test
 
-1. Read the introduction and hide it. Take the tour to its end, and end it early with Escape.
+1. Read the introduction and hide it. Take the tour to its end, and end it early with Escape; check that the day
+   that was open before is back, and that each part the tour names is in view next to its panel.
 2. Choose a practice scenario, read it, try a change, and find the result in the day summary.
 3. Answer the question at the end of a scenario, including checking without an answer.
 4. Open your own file (e.g. `examples/PatientData/SampleDayMDI.csv`), change an amount in "Edit the day yourself",

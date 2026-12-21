@@ -26,38 +26,18 @@ import {
 import AccordionBox from './AccordionBox.vue'
 import ChartLegend from './ChartLegend.vue'
 import ChartHelp from './ChartHelp.vue'
-import { IconKind, iconUrl, markImage, marksReady, spreadMarks } from '../util/EventIcons.js'
+import { IconKind, iconUrl, markImage, marksReady } from '../util/EventIcons.js'
 
-/** places marks that would cover each other side by side */
-const spreadMarksPlugin = {
-    id: "spreadMarks",
-    beforeDatasetsDraw(chart: Chart) {
-        const elements: { x: number }[] = []
-        const centres: { x: number, y: number, kind: string }[] = []
-        chart.data.datasets.forEach((dataset, index) => {
-            const style = (<{ pointStyle?: unknown }>dataset).pointStyle
-            if (!chart.isDatasetVisible(index) || typeof style !== "object" || !style) {
-                return
-            }
-            const meta = chart.getDatasetMeta(index)
-            const xScale = chart.scales[meta.xAxisID!]
-            const yScale = chart.scales[meta.yAxisID!]
-            meta.data.forEach((element, i) => {
-                const point = <{ x: number, y: number }>(<unknown>meta._parsed[i])
-                elements.push(<{ x: number }><unknown>element)
-                centres.push({
-                    x: xScale.getPixelForValue(point.x),
-                    y: yScale.getPixelForValue(point.y),
-                    // insulin, food or background insulin, by their scales
-                    kind: meta.yAxisID!,
-                })
-            })
-        })
-        spreadMarks(centres, chart.chartArea.left).forEach((x, i) => { elements[i].x = x })
-    },
-}
+import { isAboveData, markRowsPlugin, reportMarksPlugin, reserveRows } from '../util/ChartMarks.js'
 import { LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { amountLabelsPlugin, TIME_AXIS } from '../util/ChartLabels.js'
+
+/** marks are drawn whole (also at the edges of the chart) and on top of the
+ *  curves; those of a change on top of those of the original day */
+const ORIGINAL_MARKS = { clip: false, order: -1 } as const
+const CHANGE_MARKS = { clip: false, order: -2 } as const
+/** colour of the grid lines */
+const GRID_COLOR = "rgba(0,0,0,0.1)"
 
 /** datasets that are kept for other pages but not shown in this app:
  *  insulin on board (2, only shown if there is any), carbs being absorbed
@@ -96,7 +76,7 @@ export default defineComponent({
     },
     data() {
         return {
-            /** lines in the legend, shown as checkboxes too */
+            /** lines in the legend, which are buttons that show and hide them */
             lines: [] as LegendLine[],
             controllerOutput: [] as { t: Date, log: ControllerInternals}[],
         }
@@ -120,7 +100,7 @@ export default defineComponent({
             plugins: [
                 // the legend as checkboxes, for keyboards and screen readers
                 legendLinesPlugin((lines) => { this.lines = lines }),
-                exercisePlugin, hoverLinePlugin, spreadMarksPlugin,
+                exercisePlugin, hoverLinePlugin, markRowsPlugin, reportMarksPlugin,
                 // amounts of quick-acting insulin, meals and background insulin
                 amountLabelsPlugin((dataset, index, value) => {
                     const role = (<RunDataset>dataset).runRole
@@ -154,6 +134,7 @@ export default defineComponent({
                         borderColor: colors['THUAnthrazit'],
                         radius: 10,
                         pointStyle: markImage("bolus", true),
+                        ...ORIGINAL_MARKS,
                     },
                     <ChartDatasetCustomTypesPerDataset>{
                         type: "line",
@@ -173,6 +154,7 @@ export default defineComponent({
                         borderColor: colors['THUAnthrazit'],
                         backgroundColor: colors['THUDarkBlue'],
                         radius: 10, pointStyle: markImage("carbs", true),
+                        ...ORIGINAL_MARKS,
                     },
                     <ChartDatasetCustomTypesPerDataset>{
                         type: "line",
@@ -209,6 +191,7 @@ export default defineComponent({
                         borderColor: colors['THUAnthrazit'],
                         radius: 10,
                         pointStyle: markImage("longacting", true),
+                        ...ORIGINAL_MARKS,
                     },
                 ]
             },
@@ -229,29 +212,40 @@ export default defineComponent({
                     y: {
                         title: { display: true, text: "Insulin (units)" },
                         min: 0,
-                        ticks: { stepSize: 1 },
                         suggestedMax: 2,
-                        // room above the largest dose, so that its mark
-                        // is not cut off at the top of the chart
-                        grace: "20%",
+                        // the top of the chart is kept free for the rows
+                        // of meals and background insulin
+                        afterDataLimits: reserveRows,
+                        ticks: {
+                            stepSize: 1,
+                            callback(value) {
+                                return isAboveData(this, Number(value)) ? "" : String(value)
+                            },
+                        },
+                        grid: {
+                            color: (context) => isAboveData(context.scale, context.tick.value)
+                                ? "transparent" : GRID_COLOR,
+                        },
                         afterFit: fixAxisWidth,
                     },
+                    // meals and background insulin are shown in rows at the
+                    // top (see ChartMarks), not by their amounts
                     yG: {
-                        title: { display: true, text: "Carbs (grams)" },
-                        position: 'right',
+                        display: false,
                         min: 0,
-                        suggestedMax: 30,
-                        // room above the largest meal, as for doses
-                        grace: "20%",
-                        ticks: { stepSize: 10 },
-                        grid: { drawOnChartArea: false },
-                        afterFit: fixAxisWidth,
                     },
-                    // long-acting doses are much larger than rates and
-                    // boluses, so they get their own (hidden) axis
                     yLong: {
                         display: false,
                         min: 0,
+                    },
+                    // empty axis, as wide as the left one, so that the
+                    // chart is as wide as the glucose chart
+                    yRight: {
+                        position: "right",
+                        grid: { drawOnChartArea: false, drawTicks: false },
+                        ticks: { display: false },
+                        border: { display: false },
+                        afterFit: fixAxisWidth,
                     },
                     yEx: {
                         // exercise is shown as shaded periods instead
@@ -464,8 +458,7 @@ export default defineComponent({
                     backgroundColor: colors['THURed'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("bolus", true),
-                    // on top of the original day, where an entry is unchanged
-                    order: -1,
+                    ...CHANGE_MARKS,
                 },
                 {
                     ...tag, runRole: "meal",
@@ -475,8 +468,7 @@ export default defineComponent({
                     backgroundColor: colors['THUDarkBlue'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("carbs", true),
-                    // on top of the original day, where an entry is unchanged
-                    order: -1,
+                    ...CHANGE_MARKS,
                 },
                 {
                     ...tag, runRole: "longacting",
@@ -487,8 +479,7 @@ export default defineComponent({
                     backgroundColor: colors['THUGreen'],
                     borderColor: colors['THUAnthrazit'],
                     radius: 10, pointStyle: markImage("longacting", true),
-                    // on top of the original day, where an entry is unchanged
-                    order: -1,
+                    ...CHANGE_MARKS,
                 },
                 {
                     ...tag, runRole: "iob",
@@ -587,15 +578,15 @@ export default defineComponent({
             <ul>
                 <li>
                     <img :src="icon('bolus', 'solid')" alt="" width="24" height="24" />
-                    <span>A syringe in a red circle is a dose of quick-acting insulin. The number is the units.</span>
+                    <span>A syringe in a red circle is a dose of quick-acting insulin. The number is the units. It sits at its size on the scale on the left.</span>
                 </li>
                 <li>
                     <img :src="icon('carbs', 'solid')" alt="" width="24" height="24" />
-                    <span>A knife and fork is food. The number is the grams of carbs.</span>
+                    <span>A knife and fork is food. The number is the grams of carbs. Food is in the top row.</span>
                 </li>
                 <li>
                     <img :src="icon('longacting', 'solid')" alt="" width="24" height="24" />
-                    <span>A syringe in a green square is an injection of background insulin. The number is the units.</span>
+                    <span>A syringe in a green square is an injection of background insulin. The number is the units. It is in the second row.</span>
                 </li>
                 <li>
                     <span class="help-line" style="border-color: rgb(179, 89, 0); border-top-width: 2px"></span>
@@ -607,15 +598,15 @@ export default defineComponent({
                 </li>
                 <li>
                     <img :src="icon('bolus', 'hollow')" alt="" width="24" height="24" />
-                    <span>After you try a change, white marks and dashed lines are the original day. Filled marks and solid lines are the day with the change.</span>
+                    <span>After you try a change, white marks and dashed lines are the original day. Filled marks and the solid line are the day with the change. Where both days are the same, you see one filled mark.</span>
                 </li>
                 <li>
                     <span class="help-tip">Tip</span>
-                    <span>Insulin is read on the left scale, in units. Carbs are read on the right scale, in grams.</span>
+                    <span>Each mark is at the time of day it happened. Read the time below the chart.</span>
                 </li>
             </ul>
         </ChartHelp>
-        <ChartLegend :lines="lines" @toggle="toggleLine" />
+        <ChartLegend :lines="lines" name="Legend of the insulin and food chart" @toggle="toggleLine" />
         <div class="canvas-chart insulin-food-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>
         </div>
