@@ -49,6 +49,16 @@ describe("ScenarioComparison", () => {
         expect(cells).toContain("100g")
     })
 
+    it("explains that courses call below 3.5 a hypo, while low here is below 3.9", () => {
+        const wrapper = mount(ScenarioComparison, {
+            props: { metrics: changed, baseline: original, isLoggedDay: true },
+        })
+        const note = wrapper.find(".threshold-note").text()
+        expect(note).toContain("Low means below 3.9mmol/L")
+        expect(note).toContain("DAFNE")
+        expect(note).toContain("below 3.5mmol/L a hypo")
+    })
+
     it("shows the time in range bars of both days", () => {
         const wrapper = mount(ScenarioComparison, {
             props: { metrics: changed, baseline: original, isLoggedDay: true },

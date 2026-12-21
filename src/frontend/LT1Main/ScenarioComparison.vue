@@ -117,6 +117,7 @@ export default defineComponent({
     <AccordionBox :title="$t('title')" :initial="true" v-if="metrics">
         <h4>{{ $t("timeInRangeHeading") }}</h4>
         <TimeInRangeBars :days="days" />
+        <p class="ss-hint threshold-note">{{ $t("thresholdNote") }}</p>
         <h4>{{ $t("detailsHeading") }}</h4>
         <table class="scenario-comparison">
             <thead>
@@ -207,6 +208,7 @@ export default defineComponent({
 {
     "title": "Day summary",
     "timeInRangeHeading": "Time in range (glucose in mmol/L)",
+    "thresholdNote": "Low means below 3.9mmol/L, as in glucose sensor reports. Many courses, including DAFNE, call a glucose below 3.5mmol/L a hypo.",
     "detailsHeading": "Details",
     "logged": "Original day",
     "whatif": "With change",

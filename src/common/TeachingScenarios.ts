@@ -19,6 +19,13 @@ import { sortByTime } from './PatientEvents.js'
  * and should be reviewed by diabetes educators before use with learners.
  */
 
+/**
+ * Sources: the teaching points follow the DAFNEplus RCT workbooks (version
+ * 1.0, July 2018), referred to below as "W<week> p<page>". The workbooks are
+ * not part of this repository. They are the 2018 trial edition, so current
+ * DAFNE courses may differ: educators confirm the texts (issue #24).
+ */
+
 /** an alternative to the logged day */
 export declare type WhatIf = {
     /** short name, also shown in the chart legend */
@@ -99,6 +106,9 @@ const isBolusAt = (time: Date) => (e: PatientEvent) =>
 const builders: ScenarioBuilder[] = [
 
     (at) => {
+        // sources: W2 p22 (inject about 15 minutes before eating), W2 p61
+        // (mealtime routine up to 15 minutes before), W2 p33 (treat a hypo
+        // before the meal, not by taking less insulin)
         const logged = [
             glucose(at(7, 30), 5.6),
             carbs(at(8), 60), bolus(at(8), 6),
@@ -112,9 +122,9 @@ const builders: ScenarioBuilder[] = [
             events: logged,
             whatIfs: [
                 {
-                    label: "20 minutes before eating",
-                    description: "You take the same dose 20 minutes before you start eating.",
-                    events: replace(logged, isBolusAt(at(8)), bolus(at(7, 40), 6)),
+                    label: "15 minutes before eating",
+                    description: "You take the same dose 15 minutes before you start eating.",
+                    events: replace(logged, isBolusAt(at(8)), bolus(at(7, 45), 6)),
                 },
                 {
                     label: "30 minutes after eating",
@@ -130,7 +140,7 @@ const builders: ScenarioBuilder[] = [
             quiz: {
                 question: "Which timing keeps your glucose lowest after breakfast?",
                 answers: [
-                    { text: "Taking your insulin 20 minutes before eating", correct: true, whatIf: "20 minutes before eating",
+                    { text: "Taking your insulin 15 minutes before eating", correct: true, whatIf: "15 minutes before eating",
                         feedback: "Right. The insulin has started to work when the carbs arrive, so your glucose peaks lower, at about 9mmol/L, and stays in range all morning." },
                     { text: "Taking your insulin as you start eating", correct: false,
                         feedback: "Not quite. This keeps you in range, but your glucose peaks higher, close to 10mmol/L, because the insulin starts to work after the carbs." },
@@ -140,13 +150,18 @@ const builders: ScenarioBuilder[] = [
             },
             keyPoints: [
                 "Quick-acting insulin takes time to start working, but carbs start to raise your glucose within minutes.",
-                "Taking your insulin before you eat keeps the rise after the meal lower. Taking it late makes the rise higher.",
+                "Taking your insulin about 15 minutes before you eat keeps the rise after the meal lower. Taking it late makes the rise higher.",
+                "If your glucose is below 3.5mmol/L before a meal, treat the hypo with fast-acting carbs first. Do not take less insulin instead.",
                 "If your glucose is low or falling before a meal, taking insulin early can cause a hypo. Follow the advice of your diabetes team.",
             ],
         }
     },
 
     (at) => {
+        // sources: W2 p62 (safety guidelines: corrections before meals or
+        // bed only, not within 3 hours of the last dose, stacking), W2 p29 to
+        // p30 (correction factor 2 to 3mmol/L per unit), W1 p37 to p38
+        // (snacks over 10g need insulin), W4 p6 and p8 (4 hours quoted there)
         const logged = [
             glucose(at(7, 30), 5.5),
             carbs(at(8), 60), bolus(at(8), 6),
@@ -160,7 +175,7 @@ const builders: ScenarioBuilder[] = [
             id: "stacking",
             title: "Taking correction doses too close together",
             goal: "Why doses taken close together can add up, and cause a hypo hours later.",
-            story: "You had a 40g snack at 10:30am without insulin. At lunchtime your glucose is 11.5mmol/L, so you take 2 units to correct it. An hour later it is still high, so you take another 2 units. An hour after that, you take 2 more.",
+            story: "You had a 40g snack at 10:30am without insulin. At lunchtime your glucose is 11.5mmol/L, so you take 2 units to correct it. An hour later it is still high, so you take another 2 units. An hour after that, you take 2 more. Each correction is less than 3 hours after the last dose.",
             events: logged,
             whatIfs: [
                 {
@@ -202,69 +217,82 @@ const builders: ScenarioBuilder[] = [
                 "A correction dose keeps working for several hours, so your glucose comes down slowly.",
                 "If you correct again while earlier insulin is still working, the doses add up (this is called stacking) and can cause a hypo later.",
                 "The insulin on board line in the insulin and food chart shows how much quick-acting insulin is still working. See how it builds up with each correction.",
-                "Before you correct, think about how much insulin is still working. Follow the correction rules from your course.",
+                "Take corrections before meals or before bed, not at other times of the day.",
+                "Wait at least 3 hours after your last quick-acting dose before you correct. Many courses say 4 hours. Follow the rule from your course.",
+                "Insulin you take to match the carbs you are eating does not stack in this way. Corrections do.",
+                "A correction of more than 4 units is large. Ask your diabetes team before you take one.",
             ],
         }
     },
 
     (at) => {
-        // fat slows digestion and raises glucose for hours; here it is
-        // approximated as 30 g of carb-equivalent absorbed 2-6 h after eating
-        const fatEffect = carbs(at(21), 30, 240)
+        // sources: W4 p7 (high-fat meals: no extra insulin, split the dose,
+        // about half before eating and half at the end; very large doses can
+        // be split too), W1 p19 and p22 (fat slows digestion).
+        // Fat is shown as slower absorption of part of the same 80g: 30g is
+        // absorbed during the meal and 50g slowly over the next 4 hours.
         const logged = [
             glucose(at(18, 45), 5.6),
-            carbs(at(19), 80, 120), fatEffect, bolus(at(19), 8),
+            carbs(at(19), 30, 45), carbs(at(20), 50, 240), bolus(at(19), 8),
             glargine(at(22), 16),
         ]
         return {
             id: "high-fat-meal",
             title: "High-fat meals, like pizza",
-            goal: "Why a high-fat meal can raise your glucose late into the night, and how splitting your dose can help.",
-            story: "You have pizza in the evening: 80g of carbs (8 carb portions, or CP) with lots of fat. You take all 8 units of quick-acting insulin at the start of the meal.",
+            goal: "Why a fatty meal needs a different plan, and how splitting your dose can help.",
+            story: "You have pizza in the evening: 80g of carbs (8 carb portions, or CP) with lots of fat. It takes you about 90 minutes to eat. You take all 8 units of quick-acting insulin at the start of the meal.",
             events: logged,
             whatIfs: [
                 {
-                    label: "3 extra units 2 hours later",
-                    description: "You take 8 units at the start of the meal and 3 more units 2 hours later.",
-                    events: sortByTime([...logged, bolus(at(21), 3)]),
+                    label: "Half at the start, half at the end",
+                    description: "You take 4 units at the start of the meal and 4 units when you finish eating, 90 minutes later.",
+                    events: replace(logged, isBolusAt(at(19)),
+                        bolus(at(19), 4), bolus(at(20, 30), 4)),
                 },
                 {
-                    label: "Split dose: 6 + 5 units",
-                    description: "You take 6 units at the start of the meal and 5 units 90 minutes later.",
+                    label: "Half at the start, half after 45 minutes",
+                    description: "You take 4 units at the start of the meal and 4 units after 45 minutes, while you are still eating.",
                     events: replace(logged, isBolusAt(at(19)),
-                        bolus(at(19), 6), bolus(at(20, 30), 5)),
+                        bolus(at(19), 4), bolus(at(19, 45), 4)),
                 },
                 {
                     label: "11 units all at once",
-                    description: "You take the same total of 11 units, all at the start of the meal.",
+                    description: "You add 3 units for the fat, and take all 11 units at the start of the meal.",
                     events: replace(logged, isBolusAt(at(19)), bolus(at(19), 11)),
                 },
             ],
             quiz: {
                 question: "Which way of taking your insulin for the pizza keeps your glucose in range, without a hypo?",
                 answers: [
-                    { text: "8 units at the start of the meal", correct: false,
-                        feedback: "Not quite. The fat makes the carbs arrive later, so your glucose rises to about 13mmol/L late in the evening." },
-                    { text: "6 units at the start and 5 units 90 minutes later", correct: true, whatIf: "Split dose: 6 + 5 units",
-                        feedback: "Right. Splitting the dose matches the insulin to the slow meal, so your glucose stays in range most of the night." },
-                    { text: "11 units all at the start of the meal", correct: false, whatIf: "11 units all at once",
-                        feedback: "Not quite. The extra insulin works before the carbs arrive, so you have a hypo soon after the meal, below 3mmol/L." },
+                    { text: "All 8 units at the start of the meal", correct: false,
+                        feedback: "Not quite. The insulin works before the slow carbs arrive, so your glucose falls to about 3mmol/L soon after the meal." },
+                    { text: "4 units at the start and 4 units at the end of the meal", correct: true, whatIf: "Half at the start, half at the end",
+                        feedback: "Right. Splitting the same dose matches the insulin to the slow meal, so your glucose stays in range all evening." },
+                    { text: "11 units all at the start of the meal, with extra for the fat", correct: false, whatIf: "11 units all at once",
+                        feedback: "Not quite. You do not need extra insulin for fat. All of it at the start works before the carbs arrive, so you have a serious hypo, below 2mmol/L." },
                 ],
             },
             keyPoints: [
-                "Fat slows down digestion. Carbs from a high-fat meal arrive later, so your glucose can keep rising for hours.",
-                "Taking all your insulin at the start can be too early for a slow meal. Taking a bigger dose all at once can cause a hypo soon after eating.",
-                "Splitting your dose matches the insulin to the slower rise. Ask your diabetes team how to split doses.",
+                "Fat slows down digestion. Carbs from a fatty meal arrive later, so your glucose rises slowly.",
+                "Taking all your insulin at the start of a large, fatty meal can cause a hypo, because the insulin works faster than the carbs arrive.",
+                "Do not add extra insulin for the fat. Split the same dose instead: about half before you eat and half when you finish. Check your glucose and look for patterns.",
+                "A very large dose, over 14 units, can also be split into two injections.",
             ],
-            modelNote: "The simulation cannot show fat directly. Its later effect is shown as an extra 30g of carbs absorbed between 2 and 6 hours after the meal. You can see this as a separate carbs entry in the timeline.",
+            modelNote: "The simulation cannot show fat directly. To show how fat slows digestion, 30g of the 80g is absorbed during the meal and 50g is absorbed slowly over the next 4 hours. You can see these as two carbs entries in the timeline. The total is still 80g, and the insulin is still 8 units.",
         }
     },
 
     (at) => {
+        // sources: W1 p54 (check glucose first, 7 or more), W2 p37 to p41
+        // (delayed hypos, start range 7 to 15mmol/L, effort scale 1 to 10),
+        // W2 p42 to p47 (plan: cut the insulin first; half and half; exercise
+        // carbs about 15g every 15 minutes during exercise), W2 p40 (check
+        // every 30 minutes)
         const logged = [
             glucose(at(7, 30), 5.5),
             carbs(at(8), 60), bolus(at(8), 6),
             carbs(at(12), 60), bolus(at(12), 6),
+            glucose(at(14), 8.3),
             exercise(at(14), 30, 45),
             glargine(at(22), 12),
         ]
@@ -272,7 +300,7 @@ const builders: ScenarioBuilder[] = [
             id: "exercise",
             title: "Exercise after a meal",
             goal: "Exercise lowers your glucose while you exercise and for hours after. Learn how less insulin or extra carbs can stop a hypo.",
-            story: "You go for a 45-minute jog at a moderate pace, 2 hours after lunch. You took your usual 6 units of quick-acting insulin for lunch.",
+            story: "You go for a 45-minute jog at a moderate pace, 2 hours after lunch. You took your usual 6 units of quick-acting insulin for lunch. Before the jog, your glucose is 8.3mmol/L, which is fine to start.",
             events: logged,
             whatIfs: [
                 {
@@ -281,87 +309,100 @@ const builders: ScenarioBuilder[] = [
                     events: replace(logged, isBolusAt(at(12)), bolus(at(12), 3)),
                 },
                 {
-                    label: "20g of carbs before the jog",
-                    description: "You take your usual lunch insulin and eat 20g of carbs just before the jog.",
-                    events: sortByTime([...logged, carbs(at(13, 50), 20, 10)]),
+                    label: "15g of carbs every 15 minutes",
+                    description: "You take your usual lunch insulin and have 15g of carbs at the start of the jog, and every 15 minutes while you jog.",
+                    events: sortByTime([...logged,
+                        carbs(at(14), 15, 5), carbs(at(14, 15), 15, 5), carbs(at(14, 30), 15, 5)]),
                 },
                 {
-                    label: "Half the insulin and 20g of carbs",
-                    description: "You take 3 units for lunch and eat 20g of carbs before the jog.",
+                    label: "Half the insulin and 15g of carbs",
+                    description: "You take 3 units for lunch and have 15g of carbs at the start of the jog.",
                     events: sortByTime([
                         ...replace(logged, isBolusAt(at(12)), bolus(at(12), 3)),
-                        carbs(at(13, 50), 20, 10),
+                        carbs(at(14), 15, 5),
                     ]),
                 },
             ],
             quiz: {
                 question: "Which change avoids a hypo during and after the jog?",
                 answers: [
+                    { text: "Your usual lunch insulin, and nothing extra", correct: false,
+                        feedback: "Not quite. The jog makes insulin work harder, and your glucose falls below 3mmol/L after the jog." },
                     { text: "Half your usual lunch insulin", correct: false, whatIf: "Half the lunch insulin",
                         feedback: "Not quite. This helps, but your glucose still goes below 4mmol/L after the jog." },
-                    { text: "20g of carbs just before the jog", correct: false, whatIf: "20g of carbs before the jog",
-                        feedback: "Not quite. This helps too, but your glucose still goes below 4mmol/L after the jog." },
-                    { text: "Half your lunch insulin and 20g of carbs before the jog", correct: true, whatIf: "Half the insulin and 20g of carbs",
-                        feedback: "Right. Doing both keeps your glucose above 4mmol/L during and after the jog." },
+                    { text: "Half your lunch insulin, and 15g of carbs at the start of the jog", correct: true, whatIf: "Half the insulin and 15g of carbs",
+                        feedback: "Right. Less insulin, with a little carbs, keeps your glucose above 4mmol/L during and after the jog." },
                 ],
             },
             keyPoints: [
-                "Exercise makes your body use more glucose and makes insulin work harder, during exercise and for hours afterwards.",
-                "If you plan to exercise after a meal, you may need less insulin for that meal.",
-                "Extra carbs before or during exercise can also help. For longer exercise, you may need to do both. Ask your diabetes team how to plan your insulin and carbs for exercise.",
+"Check your glucose before you exercise. A glucose of 7 to 15mmol/L is a good place to start. If it is below 7, have fast-acting carbs and check again first.",
+                "Exercise makes your body use more glucose and makes insulin work harder, during exercise and for hours afterwards. A hypo can come up to 24 hours later.",
+                "If you plan to exercise soon after a meal, take less insulin for that meal. Courses often start with about half for 30 minutes of moderate exercise. Longer or harder exercise needs a bigger cut.",
+                "Small amounts of carbs during exercise can top up your glucose, for example 15g every 15 minutes. Check your glucose about every 30 minutes.",
+                "Ask your diabetes team how to plan your insulin and carbs for exercise.",
             ],
             modelNote: "This scenario uses a different virtual person who responds to exercise (the Deichmann 2021 model).",
         }
     },
 
     (at) => {
+        // sources: W4 p15 (a hypo is below 3.5mmol/L), W4 p21 (flowchart: 15g
+        // fast-acting carbs, 20g if below 3.0, recheck after 15 minutes,
+        // repeat if still below 4.0), W2 p31 (3.5 to 3.9 is below range but
+        // not a hypo: eat 10g), W2 p62 (no correction after a hypo)
         const logged = [
             glucose(at(11, 45), 5.5),
             carbs(at(12), 50), bolus(at(12), 9),
-            glucose(at(16, 45), 3.7), carbs(at(16, 45), 15, 5),
+            glucose(at(17), 3.3), carbs(at(17), 15, 5),
             glargine(at(22), 16),
         ]
         const isTreatment = (e: PatientEvent) =>
-            e.type === "carbs" && e.time.valueOf() === at(16, 45).valueOf()
+            e.type === "carbs" && e.time.valueOf() === at(17).valueOf()
+        const isReading = (e: PatientEvent) =>
+            e.type === "glucose" && e.time.valueOf() === at(17).valueOf()
         return {
             id: "hypo-treatment",
             title: "Treating a hypo",
-            goal: "How to treat a hypo with 15 to 20g of fast-acting carbs. Check again, and treat again if you need to. Do not take too much.",
-            story: "You took too much insulin for lunch (9 units for 50g of carbs), so you have a hypo in the afternoon. At 4:45pm your glucose is 3.7mmol/L. You have 15g of fast-acting carbs, but you do not check your glucose again.",
+            goal: "How to treat a hypo with 15g of fast-acting carbs. Check again after 15 minutes, and treat again if you need to. Do not take too much.",
+            story: "You took too much insulin for lunch (9 units for 50g of carbs), so you have a hypo in the afternoon. At 5pm your glucose is 3.3mmol/L, which is a hypo. You have 15g of fast-acting carbs, but you do not check your glucose again.",
             events: logged,
             whatIfs: [
                 {
                     label: "15g, check again, 15g more",
-                    description: "You have 15g at 4:45pm, check again after 15 minutes, and have another 15g because your glucose is still low.",
-                    events: sortByTime([...logged, carbs(at(17), 15, 5)]),
+                    description: "You have 15g at 5pm, check again after 15 minutes, and have another 15g because your glucose is still low.",
+                    events: sortByTime([...logged, carbs(at(17, 15), 15, 5)]),
                 },
                 {
                     label: "Too much: 60g",
-                    description: "You have 60g of carbs at 4:45pm instead of 15g.",
-                    events: replace(logged, isTreatment, carbs(at(16, 45), 60, 10)),
+                    description: "You have 60g of carbs at 5pm instead of 15g.",
+                    events: replace(logged, isTreatment, carbs(at(17), 60, 10)),
                 },
                 {
                     label: "Right lunch dose",
                     description: "You take 5 units for the 50g lunch, so you do not have a hypo.",
                     events: replace(
-                        replace(logged, isBolusAt(at(12)), bolus(at(12), 5)),
-                        isTreatment),
+                        replace(
+                            replace(logged, isBolusAt(at(12)), bolus(at(12), 5)),
+                            isTreatment),
+                        isReading),
                 },
             ],
             quiz: {
-                question: "At 4:45pm your glucose is 3.7mmol/L and you have had 15g of fast-acting carbs. What should you do next?",
+                question: "At 5pm your glucose is 3.3mmol/L and you have had 15g of fast-acting carbs. What should you do next?",
                 answers: [
                     { text: "Nothing more: 15g is enough", correct: false,
                         feedback: "Not quite. Insulin from lunch is still working, so your glucose stays below 4mmol/L for longer." },
-                    { text: "Check again after 10 to 15 minutes, and have another 15g if it is still below 4mmol/L", correct: true, whatIf: "15g, check again, 15g more",
-                        feedback: "Right. The second 15g brings your glucose back above 4mmol/L quickly, without making it high later." },
+                    { text: "Check again after 15 minutes, and have another 15g if it is still below 4mmol/L", correct: true, whatIf: "15g, check again, 15g more",
+                        feedback: "Right. The second 15g brings your glucose back above 4mmol/L within about an hour, without making it high later." },
                     { text: "Have 60g of carbs straight away, to be safe", correct: false, whatIf: "Too much: 60g",
                         feedback: "Not quite. Your glucose comes up, but later goes above 10mmol/L. Having much more than you need makes your glucose high." },
                 ],
             },
             keyPoints: [
-                "Treat a hypo with 15 to 20g of fast-acting carbs, like glucose tablets or a sugary drink. Check your glucose again after 10 to 15 minutes.",
-                "If your glucose is still below 4mmol/L, treat it again. Insulin that is still working can keep your glucose low.",
+                "A glucose below 3.5mmol/L is a hypo. Treat it straight away with 15g of fast-acting carbs, like glucose tablets or a sugary drink. If your glucose is below 3.0mmol/L, have 20g.",
+                "Check your glucose again after 15 minutes. If it is still below 4mmol/L, treat it again. Insulin that is still working can keep your glucose low.",
+                "A glucose of 3.5 to 3.9mmol/L is below range, but it is not a hypo. Have 10g of carbs.",
+                "Do not take a correction dose of insulin after a hypo.",
                 "Having much more than you need can make your glucose high later. Think about why the hypo happened, so you can prevent the next one.",
             ],
         }

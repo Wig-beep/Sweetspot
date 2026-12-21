@@ -7,6 +7,7 @@
 
 import { expect } from 'chai'
 import { computeGlucoseMetrics, GlucoseMetrics } from '../../src/common/GlucoseMetrics.js'
+import { toMmolL } from '../../src/common/GlucoseUnits.js'
 import { simulateEvents } from '../../src/common/SimulateEvents.js'
 import {
     getTeachingScenarios,
@@ -79,7 +80,7 @@ describe("TeachingScenarios", function () {
     it("bolus timing: injecting before eating lowers the peak, late raises it", () => {
         const s = scenario("bolus-timing")
         const logged = simulate(s, s.events).metrics
-        expect(whatIf(s, "20 minutes before eating").maxGlucose)
+        expect(whatIf(s, "15 minutes before eating").maxGlucose)
             .to.be.lessThan(logged.maxGlucose - 0.4)
         expect(whatIf(s, "1 hour after eating").maxGlucose)
             .to.be.greaterThan(logged.maxGlucose + 1)
@@ -93,14 +94,27 @@ describe("TeachingScenarios", function () {
             .to.be.greaterThan(4)
     })
 
-    it("high-fat meal: late rise with one dose, split dose avoids both", () => {
+    it("high-fat meal: all the insulin at the start causes a hypo, the same dose split does not", () => {
         const s = scenario("high-fat-meal")
         const logged = simulate(s, s.events).metrics
-        expect(logged.maxGlucose).to.be.greaterThan(12)
-        const split = whatIf(s, "Split dose: 6 + 5 units")
-        expect(split.maxGlucose).to.be.lessThan(logged.maxGlucose - 2)
+        expect(logged.minGlucose).to.be.lessThan(3.5)
+        const split = whatIf(s, "Half at the start, half at the end")
         expect(split.minGlucose).to.be.greaterThan(4)
-        expect(whatIf(s, "11 units all at once").minGlucose).to.be.lessThan(3.9)
+        expect(split.timeBelowRange).to.equal(0)
+        expect(split.timeInRange).to.be.greaterThan(logged.timeInRange + 15)
+        // extra insulin for the fat is the worst choice
+        expect(whatIf(s, "11 units all at once").minGlucose).to.be.lessThan(2.5)
+    })
+
+    it("high-fat meal: the same 80g and 8 units in every version except the extra insulin", () => {
+        const s = scenario("high-fat-meal")
+        const total = (events: PatientEvent[], type: string) => events
+            .filter((e) => e.type === type).reduce((sum, e) => sum + e.value, 0)
+        for (const events of [s.events, ...s.whatIfs.slice(0, 2).map((w) => w.events)]) {
+            expect(total(events, "carbs")).to.equal(80)
+            expect(total(events, "bolus")).to.equal(8)
+        }
+        expect(total(s.whatIfs[2].events, "bolus")).to.equal(11)
     })
 
     it("exercise: uses the exercise model; usual dose causes a hypo, adjusting prevents it", () => {
@@ -108,7 +122,26 @@ describe("TeachingScenarios", function () {
         const logged = simulate(s, s.events)
         expect(logged.usedExerciseModel).to.be.true
         expect(logged.metrics.minGlucose).to.be.lessThan(3.9)
-        expect(whatIf(s, "Half the insulin and 20g of carbs").minGlucose).to.be.greaterThan(4)
+        expect(whatIf(s, "Half the insulin and 15g of carbs").minGlucose).to.be.greaterThan(4)
+    })
+
+    it("exercise: a glucose check before the jog is in the range to start (7 to 15)", () => {
+        const s = scenario("exercise")
+        const check = s.events.find((e) => e.type === "glucose" && e.time.getHours() === 14)!
+        expect(check.value).to.be.within(7, 15)
+    })
+
+    it("hypo: the glucose treated is a hypo by the DAFNE definition (below 3.5), in the model too", () => {
+        const s = scenario("hypo-treatment")
+        const treated = s.events.find((e) => e.type === "carbs" && e.time.getHours() === 17)!
+        const reading = s.events.find((e) => e.type === "glucose" && e.time.getTime() === treated.time.getTime())!
+        expect(reading.value).to.be.lessThan(3.5)
+        // without treatment, the model is also below 3.5 at that time
+        const untreated = s.events.filter((e) => e !== treated)
+        const { results } = simulateEvents(untreated, new VirtualPatientUvaPadova(), new IdealCGM(), spanOf(s))
+        const modelled = results.reduce((best, r) => Math.abs(r.t.valueOf() - treated.time.valueOf())
+            < Math.abs(best.t.valueOf() - treated.time.valueOf()) ? r : best)
+        expect(toMmolL(modelled.y.Gp)).to.be.within(reading.value - 0.3, reading.value + 0.3)
     })
 
     it("hypo: one 15 g treatment is not enough, repeating it helps, 60 g overshoots", () => {

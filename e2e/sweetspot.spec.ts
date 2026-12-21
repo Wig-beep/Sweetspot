@@ -70,6 +70,7 @@ test.describe('practice scenarios', () => {
         await tryChange(page, '1 correction, then wait')
         await expect(status).toContainText('With change (1 correction, then wait): 85% in range, 0% below 3.9')
 
+        await expect(page.locator('.threshold-note')).toContainText('below 3.5mmol/L a hypo')
         const summary = page.locator('.scenario-comparison')
         await expect(summary.getByRole('columnheader', { name: 'With change' })).toBeVisible()
         const timeLow = summary.getByRole('row', { name: /Time low/ })

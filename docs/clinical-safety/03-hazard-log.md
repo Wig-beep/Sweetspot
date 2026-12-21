@@ -59,7 +59,7 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
 ### H02: A general lesson applied where it is unsafe
 
 - **Cause:** a learner applies a principle from a scenario without its conditions, e.g. always injecting
-  20 minutes before eating even when glucose is low or falling, or always halving insulin before exercise.
+  15 minutes before eating even when glucose is low or falling, or always halving insulin before exercise.
 - **Harm:** hypo or high glucose.
 - **Initial:** S Considerable, L Medium → **R 3**.
 - **Controls:** key points state conditions ("If your glucose is low or falling before a meal, taking insulin
@@ -78,8 +78,11 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
 - **Controls:** a unit test checks that every quiz has one right answer and that it is the choice with the
   most time in range in the simulation; tests check that each what-if has the effect its text describes; all
   clinical content to be reviewed and approved by DAFNE educators.
-- **Evidence:** `test/common/TeachingScenarios.test.ts` ("quizzes", and one test per scenario); review record
-  from #24 **[pending]**.
+- **Evidence:** `test/common/TeachingScenarios.test.ts` ("quizzes", and one test per scenario); the scenarios
+  were compared with the DAFNEplus RCT workbooks (July 2018) and changed to agree with them (issues #42 to #47:
+  insulin 15 minutes before eating, when to correct, no extra insulin for fat, exercise, hypo below 3.5mmol/L,
+  15g and a recheck after 15 minutes); review record from #24 **[pending]**, since the workbooks are the 2018
+  trial edition.
 - **Residual (after review):** S Considerable, L Low → **R 2**.
 
 ### H04: Dates of logged data misread, so doses are at the wrong time
