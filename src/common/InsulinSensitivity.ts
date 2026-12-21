@@ -18,6 +18,19 @@ import { ParameterValues } from '../types/ParametricModule.js'
  */
 export const INSULIN_PARAMETERS = ["Vmx", "kp3"] as const
 
+/**
+ * shown when a day with a changed insulin effect has exercise: the exercise
+ * model has no such parameters, so it would show a person for whom insulin
+ * works as usual
+ */
+export const EXERCISE_NOT_SHOWN = "The simulation cannot show exercise on a day "
+    + "when insulin works differently, as in illness. Remove the exercise to see results."
+
+/** whether a factor changes the virtual person (1, or none, is usual) */
+export function changesInsulinEffect(factor: number | undefined): boolean {
+    return factor !== undefined && factor !== 1
+}
+
 /** limits for the factor of a scenario */
 export const INSULIN_SENSITIVITY_RANGE = { min: 0.3, max: 1.5 }
 

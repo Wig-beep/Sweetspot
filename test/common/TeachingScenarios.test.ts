@@ -207,6 +207,25 @@ describe("TeachingScenarios", function () {
             expect(simulate(s, s.events).metrics.maxGlucose).to.be.greaterThan(12)
         })
 
+        it("alcohol: results are not to be called better or worse, and the changes drop the bedtime reading", () => {
+            const s = scenario("alcohol")
+            expect(s.simulationLimited).to.be.true
+            // only alcohol: the other scenarios are shown by the simulation
+            expect(scenarios.filter((x) => x.simulationLimited).map((x) => x.id)).to.deep.equal(["alcohol"])
+            const readings = (events: PatientEvent[]) => events.filter((e) => e.type === "glucose").length
+            for (const w of s.whatIfs) {
+                expect(readings(w.events), w.label).to.equal(readings(s.events) - 1)
+                expect(w.events.some((e) => e.type === "glucose" && e.time.getHours() === 22)).to.be.false
+            }
+        })
+
+        it("illness: no day has exercise, which the simulation cannot show with illness", () => {
+            const s = scenario("illness")
+            for (const events of [s.events, ...s.whatIfs.map((w) => w.events)]) {
+                expect(events.some((e) => e.type === "exercise")).to.be.false
+            }
+        })
+
         it("alcohol: the changes lower the first rise, but never use the full usual dose", () => {
             const s = scenario("alcohol")
             const logged = simulate(s, s.events).metrics

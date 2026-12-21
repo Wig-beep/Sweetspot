@@ -84,6 +84,13 @@ export declare type TeachingScenario = {
      * usual (e.g. 0.6 when unwell); see InsulinSensitivity
      */
     insulinSensitivity?: number
+    /**
+     * whether the simulation cannot show the main effect of the scenario
+     * (e.g. alcohol: no hypo hours later). Then a higher time in range does
+     * not mean safer: results are not called better or worse, and a warning
+     * is shown with them.
+     */
+    simulationLimited?: boolean
 }
 
 /** creates the events of a scenario on the given day */
@@ -439,8 +446,11 @@ const builders: ScenarioBuilder[] = [
             glucose(at(22), 13.8),
             glargine(at(22), 16),
         ]
+        // with a dose for the beer, the glucose before bed is no longer 13.8
+        const beforeBed = logged.filter((e) => !(e.type === "glucose" && e.time.getHours() === 22))
         return {
             id: "alcohol",
+            simulationLimited: true,
             title: "Drinking alcohol",
             goal: "How alcohol can cause a hypo hours later, and what to do before bed.",
             story: "Peter has 3 pints of lager with friends after work, from 5:30pm to 7:30pm. That is 6 units of alcohol and about 60g of carbs (6 carb portions, or CP). He does not take any insulin for the beer. At 10pm, before bed, his glucose is 13.8mmol/L.",
@@ -449,12 +459,12 @@ const builders: ScenarioBuilder[] = [
                 {
                     label: "1 to 2 units for the beer",
                     description: "Peter takes 2 units of quick-acting insulin when he starts drinking, to slow the rise.",
-                    events: sortByTime([...logged, bolus(at(17, 30), 2)]),
+                    events: sortByTime([...beforeBed, bolus(at(17, 30), 2)]),
                 },
                 {
                     label: "Half the usual dose for the beer",
                     description: "Peter counts the carbs in the beer and takes half his usual dose for them: 3 units.",
-                    events: sortByTime([...logged, bolus(at(17, 30), 3)]),
+                    events: sortByTime([...beforeBed, bolus(at(17, 30), 3)]),
                 },
             ],
             quiz: {
@@ -553,7 +563,7 @@ const builders: ScenarioBuilder[] = [
                 "If your ketones are 1.5mmol/L or more, follow your severe illness guidelines. Get medical help if they do not fall in 6 hours. Call an ambulance if you are not sure.",
                 "Do not keep taking extra insulin when you are well again. Ask your diabetes team how to go back to your usual doses.",
             ],
-            modelNote: "The simulation shows insulin working about 60% as well as usual, so your usual doses leave your glucose high. It cannot show ketones, which need a blood test. When you are well again, insulin works as usual, and the larger doses shown here would be too much.",
+            modelNote: "Your usual doses leave your glucose high. The simulation cannot show ketones, which need a blood test. When you are well again, insulin works as usual, and the larger doses shown here would be too much.",
         }
     },
 ]

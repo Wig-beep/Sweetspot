@@ -6,7 +6,7 @@
  */
 
 import { expect } from 'chai'
-import { scaleInsulinSensitivity } from '../../src/common/InsulinSensitivity.js'
+import { EXERCISE_NOT_SHOWN, scaleInsulinSensitivity } from '../../src/common/InsulinSensitivity.js'
 import { simulateEvents } from '../../src/common/SimulateEvents.js'
 import {
     ModuleLoader,
@@ -119,6 +119,21 @@ describe("SimulationRequest", () => {
             const b = await simulateRequest(request(), load)
             expect(a.results.map((r) => r.y.Gp)).to.deep.equal(b.results.map((r) => r.y.Gp))
             expect(requestKey(request(0.6))).not.to.equal(requestKey(request()))
+        })
+
+        it("should refuse exercise, which would be simulated with a usual person", async () => {
+            const withExercise = (insulinSensitivity?: number): SimulationRequest => ({
+                ...request(insulinSensitivity),
+                events: [...events, { time: new Date(events[0].time.valueOf() + 3600e3),
+                    type: "exercise", value: 30, duration: 20 }],
+                withExercise: true,
+            })
+            let error: Error | undefined
+            await simulateRequest(withExercise(0.6), load).catch((e) => { error = e })
+            expect(error?.message).to.equal(EXERCISE_NOT_SHOWN)
+            // as usual, or 1: exercise is simulated
+            expect((await simulateRequest(withExercise(), load)).usedExerciseModel).to.be.true
+            expect((await simulateRequest(withExercise(1), load)).usedExerciseModel).to.be.true
         })
 
         it("should refuse a model that cannot show it, instead of showing a usual person", async () => {

@@ -55,6 +55,14 @@ export default defineComponent({
             type: Object as PropType<GlucoseMetrics | null>,
             default: null,
         },
+        /**
+         * whether changes are not called better or worse, because the
+         * simulation cannot show the main effect of the scenario
+         */
+        noVerdict: {
+            type: Boolean,
+            default: false,
+        },
         /** whether metrics without baseline belong to a logged day */
         isLoggedDay: {
             type: Boolean,
@@ -102,7 +110,7 @@ export default defineComponent({
         differenceClass(row: Row): string {
             const diff = Number((this.metrics![row.key]
                 - this.baseline![row.key]).toFixed(row.decimals))
-            if (!row.better || !isFinite(diff) || diff === 0) {
+            if (this.noVerdict || !row.better || !isFinite(diff) || diff === 0) {
                 return ""
             }
             const improved = (row.better === "higher") === (diff > 0)

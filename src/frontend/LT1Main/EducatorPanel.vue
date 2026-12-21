@@ -14,6 +14,7 @@ import {
     scenarioToFile
 } from '../../common/ScenarioFiles.js'
 import { Quiz, QuizAnswer, TeachingScenario } from '../../common/TeachingScenarios.js'
+import { INSULIN_SENSITIVITY_RANGE } from '../../common/InsulinSensitivity.js'
 import PatientEvent from '../../types/PatientEvent.js'
 import uniqueId from '../util/UniqueId.js'
 
@@ -56,6 +57,7 @@ export default defineComponent({
         return {
             id: uniqueId("educator"),
             limits: SCENARIO_LIMITS,
+            sensitivityRange: INSULIN_SENSITIVITY_RANGE,
             ORIGINAL,
             /** whether a scenario is being written */
             started: false,
@@ -66,8 +68,10 @@ export default defineComponent({
             story: "",
             keyPoints: "",
             modelNote: "",
-            /** kept from the scenario this one started from (not edited here) */
-            insulinSensitivity: undefined as number | undefined,
+            /** how well insulin works, in percent (100 or empty: as usual) */
+            insulinPercent: "" as number | "",
+            /** see TeachingScenario.simulationLimited */
+            simulationLimited: false,
             /**
              * a quiz with answers from the course (Quiz.basis) does not match
              * the original day and the changes, so it is carried over as it is
@@ -117,7 +121,9 @@ export default defineComponent({
             this.story = s?.story ?? ""
             this.keyPoints = (s?.keyPoints ?? []).join("\n")
             this.modelNote = s?.modelNote ?? ""
-            this.insulinSensitivity = s?.insulinSensitivity
+            this.insulinPercent = s?.insulinSensitivity !== undefined
+                ? Math.round(s.insulinSensitivity * 100) : ""
+            this.simulationLimited = s?.simulationLimited === true
             this.courseQuiz = s?.quiz?.basis === "course"
                 ? structuredClone(toRaw(s.quiz)) : undefined
             this.events = structuredClone(toRaw(this.originalEvents))
@@ -162,6 +168,15 @@ export default defineComponent({
          * Returns the scenario written, checked as if it was opened from a
          * file, or shows the problem and returns undefined.
          */
+        /** removes a question from the course, so that another can be written */
+        removeCourseQuiz(): void {
+            this.courseQuiz = undefined
+            this.question = ""
+            this.rightAnswer = null
+            for (const key in this.answers) {
+                this.answers[key] = { text: "", feedback: "" }
+            }
+        },
         build(): TeachingScenario | undefined {
             const answers: QuizAnswer[] = this.answerOptions
                 .filter((option) => this.answers[option.key]?.text.trim())
@@ -185,8 +200,9 @@ export default defineComponent({
                 ...(this.courseQuiz ? { quiz: this.courseQuiz }
                     : this.question.trim() || answers.length
                         ? { quiz: { question: this.question, answers } } : {}),
-                ...(this.insulinSensitivity !== undefined
-                    ? { insulinSensitivity: this.insulinSensitivity } : {}),
+                ...(this.insulinPercent !== "" && this.insulinPercent !== 100
+                    ? { insulinSensitivity: this.insulinPercent / 100 } : {}),
+                ...(this.simulationLimited ? { simulationLimited: true } : {}),
             }
             try {
                 const file = JSON.parse(JSON.stringify(scenarioToFile(draft)))
@@ -298,6 +314,23 @@ export default defineComponent({
             <label :for="id + '-note'">Note on the simulation (optional)</label>
             <textarea :id="id + '-note'" v-model="modelNote" rows="2" :maxlength="limits.text"></textarea>
 
+            <label :for="id + '-insulin'">How well insulin works, in % (optional)</label>
+            <p class="ss-hint" :id="id + '-insulin-hint'">
+                100 is usual. Less, such as 60, shows illness. Learners are
+                told. Days with exercise cannot use this.
+            </p>
+            <input :id="id + '-insulin'" type="number" v-model.number="insulinPercent"
+                :min="sensitivityRange.min * 100" :max="sensitivityRange.max * 100" step="5"
+                :aria-describedby="id + '-insulin-hint'" />
+
+            <div class="ss-checkbox">
+                <input :id="id + '-limited'" type="checkbox" v-model="simulationLimited" />
+                <label :for="id + '-limited'">
+                    The simulation cannot show the main effect (as with alcohol).
+                    Results are then not called better or worse.
+                </label>
+            </div>
+
             <fieldset v-if="courseQuiz" class="educator-quiz">
                 <legend>Question for learners</legend>
                 <p>{{ courseQuiz.question }}</p>
@@ -305,6 +338,9 @@ export default defineComponent({
                     The answers of this question are from the course, not the
                     simulation. They are kept as they are.
                 </p>
+                <button type="button" @click="removeCourseQuiz">
+                    Remove this question
+                </button>
             </fieldset>
             <fieldset v-else class="educator-quiz">
                 <legend>Question for learners (optional)</legend>

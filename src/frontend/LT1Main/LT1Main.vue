@@ -14,6 +14,7 @@ import ChartInsulinCarbs from './ChartInsulinCarbs.vue'
 import { SimulationResult } from '../../types/SimulationResult.js'
 import Patient from '../../types/Patient.js'
 import { EventSimulation, hasExercise } from '../../common/SimulateEvents.js'
+import { changesInsulinEffect, EXERCISE_NOT_SHOWN } from '../../common/InsulinSensitivity.js'
 import { ModuleSpec, requestKey, SimulationRequest } from '../../common/SimulationRequest.js'
 import { SimulationClient } from '../util/SimulationClient.js'
 import { friendlyDateTime } from '../util/FriendlyDate.js'
@@ -300,6 +301,15 @@ export default defineComponent({
             // exercise model
             const isWhatIf = this.isEdited
             const withExercise = hasExercise(events) || hasExercise(original)
+            if (withExercise && changesInsulinEffect(this.activeScenario?.insulinSensitivity)) {
+                // the exercise model would show a person for whom insulin
+                // works as usual: show no results rather than wrong ones
+                this.simulationError = EXERCISE_NOT_SHOWN
+                this.metrics = null
+                this.baselineMetrics = null
+                this.resetCharts()
+                return
+            }
             const originalRequest = this.simulationRequest(original, withExercise)
             const whatIfRequest = isWhatIf
                 ? this.simulationRequest(events, withExercise) : null
@@ -743,6 +753,12 @@ export default defineComponent({
                     Time low: <strong>{{ percent(metrics.timeBelowRange) }}</strong>.
                 </p>
             </div>
+            <!-- e.g. alcohol: more time in range must not be read as safer -->
+            <div v-if="metrics && activeScenario?.simulationLimited" class="ss-inset results-caution">
+                <strong>Take care:</strong> the simulation cannot show the main
+                effect in this scenario. More time in range here does not mean
+                a choice is safer. Follow what your course teaches.
+            </div>
             <p class="visually-hidden" role="status">{{ statusMessage }}</p>
             <p v-if="calculating" class="ss-hint calculating">Working out the results…</p>
             <p v-if="simulationError" class="csv-error" role="alert">{{ simulationError }}</p>
@@ -754,7 +770,8 @@ export default defineComponent({
                 @runVisibilityChanged="insulinRunVisibilityChanged"
                 @hoverTime="hoverTimeChanged" />
             <ScenarioComparison :metrics="metrics" :baseline="baselineMetrics"
-                :isLoggedDay="patientEvents !== null" />
+                :isLoggedDay="patientEvents !== null"
+                :noVerdict="activeScenario?.simulationLimited === true" />
             <button v-if="metrics" type="button" class="no-print" @click="printSummary">
                 Print a summary
             </button>

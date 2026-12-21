@@ -5,7 +5,11 @@
  * See https://lt1.org for further information.
  */
 
-import { INSULIN_SENSITIVITY_RANGE } from './InsulinSensitivity.js'
+import {
+    changesInsulinEffect,
+    EXERCISE_NOT_SHOWN,
+    INSULIN_SENSITIVITY_RANGE
+} from './InsulinSensitivity.js'
 import { checkTimeSpan } from './PatientDataTimeSpan.js'
 import { checkEvent, LONG_ACTING_BRANDS, sortByTime } from './PatientEvents.js'
 import { Quiz, TeachingScenario, WhatIf } from './TeachingScenarios.js'
@@ -57,6 +61,8 @@ export declare type ScenarioFile = {
     quiz?: Quiz
     /** how well insulin works for the virtual person, 1 being usual */
     insulinSensitivity?: number
+    /** see TeachingScenario */
+    simulationLimited?: boolean
 }
 
 /** limits that keep shared scenarios readable and links short */
@@ -112,6 +118,7 @@ export function scenarioToFile(scenario: TeachingScenario): ScenarioFile {
         ...(scenario.quiz ? { quiz: scenario.quiz } : {}),
         ...(scenario.insulinSensitivity !== undefined
             ? { insulinSensitivity: scenario.insulinSensitivity } : {}),
+        ...(scenario.simulationLimited ? { simulationLimited: true } : {}),
     }
 }
 
@@ -213,7 +220,20 @@ export function scenarioFromFile(data: unknown, day: Date, id: string): Teaching
             throw new Error("The insulin sensitivity must be a number from "
                 + `${INSULIN_SENSITIVITY_RANGE.min} to ${INSULIN_SENSITIVITY_RANGE.max}`)
         }
+        const days = [scenario.events, ...scenario.whatIfs.map((w) => w.events)]
+        if (changesInsulinEffect(factor)
+            && days.some((day) => day.some((e) => e.type === "exercise"))) {
+            throw new Error(EXERCISE_NOT_SHOWN)
+        }
         scenario.insulinSensitivity = factor
+    }
+    if (file.simulationLimited !== undefined) {
+        if (typeof file.simulationLimited !== "boolean") {
+            throw new Error('"simulationLimited" must be true or false')
+        }
+        if (file.simulationLimited) {
+            scenario.simulationLimited = true
+        }
     }
     return scenario
 }

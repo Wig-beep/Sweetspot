@@ -67,4 +67,16 @@ describe("ScenarioComparison", () => {
         expect(days.map((d) => d.find("figcaption").text())).toEqual(["Original day", "With change"])
         expect(days[1].text()).toMatch(/In range \(3\.9 to 10\)\s*85%/)
     })
+
+    it("does not call a change better or worse when the simulation cannot show the main effect", () => {
+        const wrapper = mount(ScenarioComparison, {
+            props: { metrics: changed, baseline: original, isLoggedDay: true, noVerdict: true },
+        })
+        expect(wrapper.find(".verdict").exists()).toBe(false)
+        expect(wrapper.find(".improved").exists()).toBe(false)
+        expect(wrapper.find(".worsened").exists()).toBe(false)
+        expect(wrapper.find("table").text()).not.toMatch(/better|worse/)
+        // the numbers are still shown
+        expect(wrapper.find("table").text()).toContain("+33%")
+    })
 })

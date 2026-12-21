@@ -11,7 +11,11 @@ import PatientEvent from '../types/PatientEvent.js'
 import { ParameterValues } from '../types/ParametricModule.js'
 import Sensor from '../types/Sensor.js'
 import { EventSimulation, simulateEvents } from './SimulateEvents.js'
-import { scaleInsulinSensitivity } from './InsulinSensitivity.js'
+import {
+    changesInsulinEffect,
+    EXERCISE_NOT_SHOWN,
+    scaleInsulinSensitivity
+} from './InsulinSensitivity.js'
 
 /**
  * A module (virtual person or sensor) described by its model id and
@@ -61,14 +65,19 @@ export async function simulateRequest(request: SimulationRequest,
     const Patient_ = await load("patient", request.patient.model)
     const Sensor_ = await load("sensor", request.sensor.model)
     const patient = <Patient>new Patient_(request.patient.parameters)
-    if (request.insulinSensitivity !== undefined && request.insulinSensitivity !== 1
-        && !scaleInsulinSensitivity(patient, request.insulinSensitivity)) {
+    const changed = changesInsulinEffect(request.insulinSensitivity)
+    if (changed && !scaleInsulinSensitivity(patient, request.insulinSensitivity!)) {
         throw new Error("This virtual person's model cannot show insulin working less well")
     }
-    return simulateEvents(request.events,
+    const simulation = simulateEvents(request.events,
         patient,
         <Sensor>new Sensor_(request.sensor.parameters),
         request.options, undefined, request.withExercise)
+    if (changed && simulation.usedExerciseModel) {
+        // never show the exercise model's person as the one who is unwell
+        throw new Error(EXERCISE_NOT_SHOWN)
+    }
+    return simulation
 }
 
 /**

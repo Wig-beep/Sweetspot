@@ -49,6 +49,10 @@ describe("ScenarioFiles", () => {
         const opened = scenarioFromFile(file, openedOn, "shared")
         expect(opened.insulinSensitivity).to.equal(0.6)
         expect(opened.quiz!.basis).to.equal("course")
+        const alcohol = scenarioFromFile(JSON.parse(JSON.stringify(
+            scenarioToFile(scenarios.find((x) => x.id === "alcohol")!))), openedOn, "shared")
+        expect(alcohol.simulationLimited).to.be.true
+        expect(opened.simulationLimited).to.be.undefined
         // scenarios without them have neither
         expect(JSON.stringify(scenarioToFile(scenarios[0]))).not.to.contain("insulinSensitivity")
         expect(scenarioToFile(scenarios[0]).quiz!.basis).to.be.undefined
@@ -124,6 +128,27 @@ describe("ScenarioFiles", () => {
                 rejects((f) => { f.insulinSensitivity = bad }, "insulin sensitivity must be a number from 0.3 to 1.5")
             }
             rejects((f) => { f.quiz.basis = "magic" }, 'must be "simulation" or "course"')
+        })
+
+        it("exercise on a day when insulin works differently", () => {
+            const illness = () => JSON.parse(JSON.stringify(
+                scenarioToFile(scenarios.find((x) => x.id === "illness")!)))
+            const exercise = { time: "15:00", type: "exercise", value: 30, duration: 20 }
+            const inDay = illness()
+            inDay.events.push(exercise)
+            expect(() => scenarioFromFile(inDay, openedOn, "shared")).to.throw("cannot show exercise")
+            const inChange = illness()
+            inChange.whatIfs[0].events.push(exercise)
+            expect(() => scenarioFromFile(inChange, openedOn, "shared")).to.throw("cannot show exercise")
+            // fine when insulin works as usual
+            const usual = illness()
+            usual.events.push(exercise)
+            usual.insulinSensitivity = 1
+            expect(() => scenarioFromFile(usual, openedOn, "shared")).not.to.throw()
+        })
+
+        it("a flag for the limits of the simulation that is not true or false", () => {
+            rejects((f) => { f.simulationLimited = "yes" }, '"simulationLimited" must be true or false')
         })
 
         it("two changes with the same name", () => {

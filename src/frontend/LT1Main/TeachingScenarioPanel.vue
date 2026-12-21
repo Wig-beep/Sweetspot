@@ -35,6 +35,14 @@ export default defineComponent({
     },
 
     computed: {
+        /**
+         * how well insulin works in the scenario, in percent, if it is not
+         * as usual
+         */
+        insulinEffect(): number | null {
+            const factor = this.active?.insulinSensitivity
+            return factor !== undefined && factor !== 1 ? Math.round(factor * 100) : null
+        },
         active(): TeachingScenario | undefined {
             return this.scenarios.find((s) => s.id === this.activeId)
         },
@@ -116,8 +124,13 @@ export default defineComponent({
             <p><strong>What you will learn:</strong> {{ active.goal }}</p>
             <p>{{ active.story }}</p>
             <!-- before the changes to try: what the simulation cannot show -->
-            <div v-if="active.modelNote" class="ss-inset model-note">
-                <strong>About this simulation:</strong> {{ active.modelNote }}
+            <div v-if="active.modelNote || insulinEffect" class="ss-inset model-note">
+                <strong>About this simulation:</strong>
+                <!-- always said, also for scenarios from educators -->
+                <template v-if="insulinEffect">
+                    In this scenario, insulin works about {{ insulinEffect }}% as well as usual.
+                </template>
+                {{ active.modelNote }}
             </div>
 
             <!-- on phones, a sheet at the bottom of the screen, so that the

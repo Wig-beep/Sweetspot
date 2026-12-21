@@ -308,6 +308,12 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
   late hypo; ketones) and that the charts are not for deciding doses; no supplemental-dose numbers for severe
   illness; key points say never to stop background insulin, not to correct after drinking, to check ketones, and
   to return to usual doses when well; the sensitivity factor is described as an illustration.
+  Added after a review (issues #52 to #56): in the alcohol scenario the results are not called better or
+  worse, and a warning with the results says that more time in range does not mean safer (a typed bedtime
+  correction or full dose still raises time in range in the model); exercise on a day when insulin works
+  differently is refused, because the exercise model would show a well person; whenever a scenario changes
+  how well insulin works, also one from an educator, the page says so; educators see and can change the
+  setting; the changes in the alcohol scenario leave out the bedtime reading.
 - **Evidence:** `test/common/TeachingScenarios.test.ts` ("scenarios the simulation cannot fully show");
   `test/common/InsulinSensitivity.test.ts`; `test/components/ScenarioQuiz.spec.ts`; e2e "alcohol and illness".
   Sources: the DAFNEplus workbooks (Week 3 alcohol; Week 4 ketones and illness). Issues #48 to #51.

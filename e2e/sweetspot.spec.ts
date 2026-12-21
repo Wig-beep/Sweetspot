@@ -205,6 +205,21 @@ test.describe('alcohol and illness', () => {
         await expect(status).toContainText('With change (Half the usual dose for the beer)')
         await expect(page.getByRole('button', { name: /full|6 units/i })).toHaveCount(0)
 
+        // more time in range must not be read as safer: a warning, and no verdict
+        await expect(status).toContainText('75% in range')
+        await expect(page.locator('.results-caution'))
+            .toContainText('More time in range here does not mean a choice is safer')
+        const table = page.locator('table.scenario-comparison')
+        await expect(table).toContainText('Time in range')
+        await expect(table).not.toContainText(/better|worse/)
+        // other scenarios still say it
+        await page.getByRole('radio', { name: 'When to take your mealtime insulin' }).check()
+        await tryChange(page, '30 minutes after eating')
+        await expect(page.locator('table.scenario-comparison')).toContainText(/better|worse/)
+        await expect(page.locator('.results-caution')).toHaveCount(0)
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
+        await expect(status).toContainText('Original day: 25% in range')
+
         const quiz = page.locator('.scenario-quiz')
         await expect(quiz.locator('.quiz-basis')).toContainText('The simulation cannot show this')
         await quiz.getByLabel(/^Take a correction dose/).check()
@@ -219,7 +234,7 @@ test.describe('alcohol and illness', () => {
         await page.getByRole('radio', { name: 'Being unwell (minor illness)' }).check()
         const status = page.getByRole('status')
         await expect(status).toContainText('Original day: 5% in range')
-        await expect(page.locator('.model-note')).toContainText('insulin working about 60% as well as usual')
+        await expect(page.locator('.model-note')).toContainText('In this scenario, insulin works about 60% as well as usual.')
         await expect(page.locator('.model-note')).toContainText('cannot show ketones')
 
         await tryChange(page, '20% more, with corrections')
@@ -238,11 +253,52 @@ test.describe('alcohol and illness', () => {
         await page.getByRole('button', { name: 'For educators: make and share a scenario' }).click()
         await page.getByRole('button', { name: 'Start from this day' }).click()
         await page.getByLabel('Title').fill('Cold at work')
+        // the setting is shown to the educator, and learners are told even without a note
+        await expect(page.getByLabel('How well insulin works, in % (optional)')).toHaveValue('60')
+        await page.getByLabel('Note on the simulation (optional)').fill('')
         await page.getByRole('button', { name: 'Try it out' }).click()
+        await expect(page.locator('.model-note')).toHaveText(
+            /^About this simulation:\s+In this scenario, insulin works about 60% as well as usual\.\s*$/)
         await expect(page.getByRole('radio', { name: /Cold at work \(shared scenario\)/ })).toBeChecked()
         // still the same day: glucose stays high with the usual doses
         await expect(page.locator('p.visually-hidden[role=status]')).toContainText('Original day: 5% in range')
         await expect(page.locator('.scenario-quiz .quiz-basis')).toBeVisible()
+    })
+
+    test('illness: exercise is refused, not simulated with a well person', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Being unwell (minor illness)' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day: 5% in range')
+        const edit = page.getByRole('button', { name: 'Edit the day yourself' })
+        if (await edit.getAttribute('aria-expanded') === 'false') {
+            await edit.click()
+        }
+        const bolus = await timelineRow(page, 'bolus')
+        await bolus.getByLabel(/: event$/).selectOption('exercise')
+        await bolus.getByLabel(/: amount$/).fill('30')
+        await page.getByRole('button', { name: 'Show this change' }).click()
+        await expect(page.getByRole('alert').filter({ hasText: 'cannot show exercise' }))
+            .toContainText('Remove the exercise to see results')
+        // no results are shown with it
+        await expect(page.locator('.results-headline')).toHaveCount(0)
+        await page.getByRole('button', { name: 'Undo all changes' }).click()
+        await expect(page.getByRole('status')).toContainText('Original day: 5% in range')
+    })
+
+    test('a question from the course can be removed by an educator', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
+        await page.getByRole('button', { name: 'Show tools for educators' }).click()
+        await page.getByRole('button', { name: 'For educators: make and share a scenario' }).click()
+        await page.getByRole('button', { name: 'Start from this day' }).click()
+        await expect(page.getByLabel('The simulation cannot show the main effect', { exact: false })).toBeChecked()
+        await page.getByRole('button', { name: 'Remove this question' }).click()
+        await expect(page.getByLabel('Question', { exact: true })).toHaveValue('')
+        await page.getByLabel('Title').fill('A night out')
+        await page.getByRole('button', { name: 'Try it out' }).click()
+        await expect(page.getByRole('radio', { name: /A night out \(shared scenario\)/ })).toBeChecked()
+        await expect(page.locator('.scenario-quiz')).toHaveCount(0)
+        await expect(page.locator('.results-caution')).toBeVisible()
     })
 })
 
