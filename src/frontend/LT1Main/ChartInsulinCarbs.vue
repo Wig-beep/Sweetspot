@@ -25,6 +25,8 @@ import {
 } from '../util/ChartSync.js'
 import AccordionBox from './AccordionBox.vue'
 import ChartLegend from './ChartLegend.vue'
+import ChartHelp from './ChartHelp.vue'
+import { IconKind, iconUrl, markImage, marksReady } from '../util/EventIcons.js'
 import { LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { amountLabelsPlugin, TIME_AXIS } from '../util/ChartLabels.js'
 
@@ -45,8 +47,6 @@ const BASE_DATASETS = 8
 /** colour of insulin on board, apart from the green of background insulin */
 const IOB_COLOR = "rgb(179, 89, 0)"
 
-/** colour of filled markers in a comparison: hollow */
-const HOLLOW = "rgba(0,0,0,0)"
 
 /** dataset of a what-if run, tagged with the run and its role */
 type RunDataset = ChartDataset & {
@@ -62,7 +62,8 @@ export default defineComponent({
     },
     components: {
         AccordionBox,
-        ChartLegend
+        ChartLegend,
+        ChartHelp,
     },
     data() {
         return {
@@ -123,8 +124,7 @@ export default defineComponent({
                         backgroundColor: colors['THURed'],
                         borderColor: colors['THUAnthrazit'],
                         radius: 10,
-                        pointStyle: "triangle",
-                        rotation: 180
+                        pointStyle: markImage("bolus", true),
                     },
                     <ChartDatasetCustomTypesPerDataset>{
                         type: "line",
@@ -143,7 +143,7 @@ export default defineComponent({
                         label: this.$t("totalmeal"),
                         borderColor: colors['THUAnthrazit'],
                         backgroundColor: colors['THUDarkBlue'],
-                        radius: 10, pointStyle: "triangle"
+                        radius: 10, pointStyle: markImage("carbs", true),
                     },
                     <ChartDatasetCustomTypesPerDataset>{
                         type: "line",
@@ -179,7 +179,7 @@ export default defineComponent({
                         backgroundColor: colors['THUGreen'],
                         borderColor: colors['THUAnthrazit'],
                         radius: 10,
-                        pointStyle: "rectRot",
+                        pointStyle: markImage("longacting", true),
                     },
                 ]
             },
@@ -308,8 +308,12 @@ export default defineComponent({
                 },
             },
         })
+        // the marks are images, which load a moment after they are made
+        marksReady().then(() => this.chart?.update("none"))
     },
     methods: {
+        /** a picture for the help text */
+        icon: iconUrl,
         /** shows or hides a line, as its legend entry does */
         toggleLine(index: number) {
             toggleLegendLine(this.chart, index)
@@ -382,11 +386,13 @@ export default defineComponent({
                 [LONG_ACTING_DATASET, "longacting", "loggedLongacting",
                     colors['THUGreen']],
             ]
-            for (const [i, label, loggedLabel, color] of markers) {
-                datasets[i].label = this.$t(active ? loggedLabel : label)
-                datasets[i].backgroundColor = active ? HOLLOW : color
-                datasets[i].borderColor = active ? color : colors['THUAnthrazit']
-                datasets[i].borderWidth = active ? 2 : 1
+            const kinds: Record<number, IconKind> = {
+                1: "bolus", 3: "carbs", [LONG_ACTING_DATASET]: "longacting",
+            }
+            for (const [i, label, loggedLabel] of markers) {
+                datasets[i].label = this.$t(active ? loggedLabel : label);
+                // outlined marks for the original day, filled for a change
+                (<any>datasets[i]).pointStyle = markImage(kinds[<number>i], !active)
             }
             this.update()
         },
@@ -423,7 +429,7 @@ export default defineComponent({
                         .map((r) => point(r.t, r.c.ibolus!)),
                     backgroundColor: colors['THURed'],
                     borderColor: colors['THUAnthrazit'],
-                    radius: 10, pointStyle: "triangle", rotation: 180,
+                    radius: 10, pointStyle: markImage("bolus", true),
                 },
                 {
                     ...tag, runRole: "meal",
@@ -432,7 +438,7 @@ export default defineComponent({
                         .map((r) => point(r.t, r.u.meal!)),
                     backgroundColor: colors['THUDarkBlue'],
                     borderColor: colors['THUAnthrazit'],
-                    radius: 10, pointStyle: "triangle",
+                    radius: 10, pointStyle: markImage("carbs", true),
                 },
                 {
                     ...tag, runRole: "longacting",
@@ -442,7 +448,7 @@ export default defineComponent({
                         .map((e) => point(e.time, e.value)),
                     backgroundColor: colors['THUGreen'],
                     borderColor: colors['THUAnthrazit'],
-                    radius: 10, pointStyle: "rectRot",
+                    radius: 10, pointStyle: markImage("longacting", true),
                 },
                 {
                     ...tag, runRole: "iob",
@@ -537,8 +543,40 @@ export default defineComponent({
 
 <template>
     <AccordionBox :title="$t('title')" :initial="true">
+        <ChartHelp>
+            <ul>
+                <li>
+                    <img :src="icon('bolus', 'solid')" alt="" width="24" height="24" />
+                    <span>A syringe in a red circle is a dose of quick-acting insulin. The number is the units.</span>
+                </li>
+                <li>
+                    <img :src="icon('carbs', 'solid')" alt="" width="24" height="24" />
+                    <span>A knife and fork is food. The number is the grams of carbs.</span>
+                </li>
+                <li>
+                    <img :src="icon('longacting', 'solid')" alt="" width="24" height="24" />
+                    <span>A syringe in a green square is an injection of background insulin. The number is the units.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: rgb(179, 89, 0); border-top-width: 2px"></span>
+                    <span>The brown curve is quick-acting insulin that is still working in the body. It is highest after a dose and then fades.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: #CA0928; border-top-width: 2px"></span>
+                    <span>The flat red line is background insulin, in units an hour.</span>
+                </li>
+                <li>
+                    <img :src="icon('bolus', 'hollow')" alt="" width="24" height="24" />
+                    <span>After you try a change, white marks and dashed lines are the original day. Filled marks and solid lines are the day with the change.</span>
+                </li>
+                <li>
+                    <span class="help-tip">Tip</span>
+                    <span>Insulin is read on the left scale, in units. Carbs are read on the right scale, in grams.</span>
+                </li>
+            </ul>
+        </ChartHelp>
         <ChartLegend :lines="lines" @toggle="toggleLine" />
-        <div class="canvas-chart">
+        <div class="canvas-chart insulin-food-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>
         </div>
     </AccordionBox>

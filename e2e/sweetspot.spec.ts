@@ -280,6 +280,130 @@ test.describe('views', () => {
     })
 })
 
+test.describe('pictures and help', () => {
+
+    test('insulin and food have their pictures in the legend and the timeline', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Taking correction doses too close together' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        const legend = page.locator('.chart-legend').nth(1)
+        const symbol = async (name: string) => decodeURIComponent((await legend
+            .getByRole('button', { name, exact: true }).locator('img').getAttribute('src'))!)
+        const syringe = await symbol('Line: Quick-acting insulin')
+        const food = await symbol('Line: Meal')
+        const background = await symbol('Line: Background injection')
+        expect(syringe).toContain('<svg')
+        expect(food).not.toEqual(syringe)
+        // round for quick-acting, square for background: not only colour
+        expect(syringe).toContain('<circle')
+        expect(background).toContain('<rect')
+
+        // after a change, the original day has white marks
+        await tryChange(page, '1 correction, then wait')
+        await expect(page.getByRole('status')).toContainText('With change')
+        expect(await symbol('Line: Original quick-acting insulin')).toContain('fill="#ffffff"')
+
+        // the same pictures in the timeline
+        const edit = page.getByRole('button', { name: 'Edit the day yourself' })
+        if (await edit.getAttribute('aria-expanded') === 'false') {
+            await edit.click()
+        }
+        const picture = async (type: string) => (await timelineRow(page, type)).getByLabel(/: event$/)
+            .evaluate((select) => decodeURIComponent(getComputedStyle(select).backgroundImage))
+        expect(await picture('bolus')).toContain('<svg')
+        expect(await picture('carbs')).not.toEqual(await picture('bolus'))
+    })
+
+    test('each chart and the summary say how to read them', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Treating a hypo' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        const help = page.locator('.chart-help')
+        await expect(help).toHaveCount(3)
+        await expect(help.nth(0).locator('summary')).toHaveText('How to read this chart')
+        await expect(help.nth(2).locator('summary')).toHaveText('How to read this summary')
+        // closed at first; opened with a keyboard
+        await expect(help.nth(1).locator('.chart-help-text')).toBeHidden()
+        await help.nth(1).locator('summary').focus()
+        await page.keyboard.press('Enter')
+        await expect(help.nth(1)).toContainText('A knife and fork is food. The number is the grams of carbs.')
+        await expect(help.nth(1)).toContainText('A syringe in a red circle is a dose of quick-acting insulin.')
+        await help.nth(0).locator('summary').click()
+        await expect(help.nth(0)).toContainText('The green band is the target range')
+        await help.nth(2).locator('summary').click()
+        await expect(help.nth(2)).toContainText('Time in range is the part of the day')
+        expect(await accessibilityViolations(page)).toEqual([])
+    })
+
+    test('the tour goes through the page on a practice day', async ({ page }) => {
+        await open(page)
+        const start = page.getByRole('button', { name: 'Take the tour' })
+        await start.focus()
+        await page.keyboard.press('Enter')
+        const tour = page.getByRole('dialog')
+        await expect(tour).toContainText('Tour: step 1 of 11')
+        await expect(tour.getByRole('heading')).toHaveText('Welcome to SweetSpot')
+        // the page can still be used: the tour does not trap the keyboard
+        await expect(tour).toHaveAttribute('aria-modal', 'false')
+        const next = tour.getByRole('button', { name: 'Next' })
+        await expect(next).toBeFocused()
+        await expect(tour.getByRole('button', { name: 'Back' })).toBeDisabled()
+
+        // a practice day is opened, and its card marked
+        await page.keyboard.press('Enter')
+        await expect(tour.getByRole('heading')).toHaveText('1. Choose a practice day')
+        await expect(page.getByRole('radio', { name: 'Taking correction doses too close together' })).toBeChecked()
+        await expect(page.locator('.tour-target')).toHaveClass(/scenario-choice/)
+        await expect(page.getByRole('status')).toContainText('Original day: 51% in range')
+
+        const titles = ['2. Read the story', '3. The main result', '4. The glucose chart',
+            '5. The insulin and food chart']
+        for (const title of titles) {
+            await next.click()
+            await expect(tour.getByRole('heading')).toHaveText(title)
+            await expect(page.locator('.tour-target')).toHaveCount(1)
+        }
+        await expect(page.locator('.tour-target')).toContainText('Insulin and food')
+        expect(await accessibilityViolations(page)).toEqual([])
+
+        // a change is tried for the learner, so that there are two days to compare
+        await next.click()
+        await expect(tour.getByRole('heading')).toHaveText('6. Try a change')
+        await expect(page.getByRole('status')).toContainText('With change (1 correction, then wait)')
+        await next.click()
+        await expect(tour.getByRole('heading')).toHaveText('7. Compare the two days')
+        await expect(page.locator('.tour-target .result-tile')).toHaveCount(2)
+        await tour.getByRole('button', { name: 'Back' }).click()
+        await expect(tour.getByRole('heading')).toHaveText('6. Try a change')
+        for (const title of ['7. Compare the two days', '8. The day summary',
+            '9. Check what you learned', 'One thing to remember']) {
+            await next.or(tour.getByRole('button', { name: 'Finish' })).click()
+            await expect(tour.getByRole('heading')).toHaveText(title)
+        }
+        await expect(tour).toContainText('It cannot tell you what dose to take')
+        await expect(page.locator('.tour-target')).toHaveCount(0)
+        await tour.getByRole('button', { name: 'Finish' }).click()
+        await expect(tour).toHaveCount(0)
+        await expect(start).toBeFocused()
+    })
+
+    test('the tour can be ended at any step, and keeps a day that is already open', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Treating a hypo' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        await page.getByRole('button', { name: 'Take the tour' }).click()
+        const tour = page.getByRole('dialog')
+        await tour.getByRole('button', { name: 'Next' }).click()
+        await tour.getByRole('button', { name: 'Next' }).click()
+        await expect(page.locator('.tour-target')).toHaveCount(1)
+        // the learner's day is kept
+        await expect(page.getByRole('radio', { name: 'Treating a hypo' })).toBeChecked()
+        await page.keyboard.press('Escape')
+        await expect(tour).toHaveCount(0)
+        await expect(page.locator('.tour-target')).toHaveCount(0)
+    })
+})
+
 test.describe('alcohol and illness', () => {
 
     test('alcohol: the simulation says what it cannot show, and the quiz is from the course', async ({ page }) => {

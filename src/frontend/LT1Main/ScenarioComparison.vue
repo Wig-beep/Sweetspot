@@ -11,6 +11,7 @@ import { GlucoseMetrics } from '../../common/GlucoseMetrics.js'
 import AccordionBox from './AccordionBox.vue'
 import { DescribedDay } from '../../common/ChartDescriptions.js'
 import TimeInRangeBars from './TimeInRangeBars.vue'
+import ChartHelp from './ChartHelp.vue'
 
 type Row = {
     key: keyof GlucoseMetrics
@@ -42,7 +43,7 @@ function unitText(row: Row): string {
 }
 
 export default defineComponent({
-    components: { AccordionBox, TimeInRangeBars },
+    components: { AccordionBox, TimeInRangeBars, ChartHelp },
 
     props: {
         /** metrics of the simulated (what-if) day */
@@ -126,6 +127,26 @@ export default defineComponent({
 
 <template>
     <AccordionBox :title="$t('title')" :initial="true" v-if="metrics">
+        <ChartHelp title="How to read this summary">
+            <ul>
+                <li>
+                    <span class="help-band"></span>
+                    <span>Time in range is the part of the day when glucose was between 3.9 and 10mmol/L. More is better.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: rgb(194, 1, 18)"></span>
+                    <span>Time low is the part of the day when glucose was below 3.9mmol/L. Less is better. A low matters more than a high.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: rgb(90, 150, 250)"></span>
+                    <span>Time high is the part of the day when glucose was above 10mmol/L.</span>
+                </li>
+                <li>
+                    <span class="help-tip">Tip</span>
+                    <span>After you try a change, each bar is one day: the original day and the day with the change. The table gives the same in numbers, and the difference.</span>
+                </li>
+            </ul>
+        </ChartHelp>
         <h4>{{ $t("timeInRangeHeading") }}</h4>
         <TimeInRangeBars :days="days" />
         <p class="ss-hint threshold-note">{{ $t("thresholdNote") }}</p>

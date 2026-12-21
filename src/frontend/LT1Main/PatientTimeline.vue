@@ -40,7 +40,9 @@
                     v-model="row.timeString"
                 />
 
-                <select class="cell-type" v-model="row.type" :aria-label="fieldLabel(row, 'event')">
+                <!-- with the picture that marks such entries on the chart -->
+                <select class="cell-type" v-model="row.type" :aria-label="fieldLabel(row, 'event')"
+                    :style="{ backgroundImage: typeIcon(row.type) }">
                     <option v-for="type in eventTypes" :key="type" :value="type">
                         {{ typeLabels[type] }}
                     </option>
@@ -109,6 +111,7 @@
 <script lang="ts">
 import { defineComponent, PropType } from "vue"
 import { DEFAULT_LONG_ACTING_INSULIN } from "../../common/LongActingInsulin.js"
+import { iconUrl } from "../util/EventIcons.js"
 import { checkTimeSpan } from "../../common/PatientDataTimeSpan.js"
 import { checkEvent, sortByTime } from "../../common/PatientEvents.js"
 import PatientEvent, {
@@ -225,6 +228,10 @@ export default defineComponent({
     },
 
     methods: {
+        /** the picture of a kind of entry, as a CSS background */
+        typeIcon(type: PatientEventType): string {
+            return `url("${iconUrl(type)}")`
+        },
         toDateTimeLocal(date: Date): string {
             const year = date.getFullYear()
             const month = String(date.getMonth() + 1).padStart(2, "0")
@@ -466,6 +473,13 @@ export default defineComponent({
 
 .cell-time { grid-area: time; }
 .cell-type { grid-area: type; }
+
+.lt1-container select.cell-type {
+    background-repeat: no-repeat;
+    background-position: 0.4rem center;
+    background-size: 1.4rem;
+    padding-left: 2.1rem;
+}
 .cell-value { grid-area: value; }
 .cell-details { grid-area: details; }
 .cell-remove { grid-area: remove; }

@@ -126,6 +126,9 @@ npm run serve
   select a curve in the legend to show or hide it.
   The insulin chart shows quick-acting insulin on board, estimated as bolus advisors do (exponential action curve,
   peak at 75 minutes, 5 hours duration), which makes stacked corrections visible.
+  Doses and meals are marked with pictures (a syringe for insulin, a knife and fork for food), which are also shown
+  in the legend and the timeline. Each chart has a short "How to read this chart", and "Take the tour" walks
+  through the page step by step on a practice scenario.
   Days are simulated in a background thread (a Web Worker), so the page keeps responding; the original day is only
   simulated again when the day or the virtual person settings change.
 

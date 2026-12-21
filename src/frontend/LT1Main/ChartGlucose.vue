@@ -32,6 +32,7 @@ import {
 } from '../util/ChartSync.js'
 import AccordionBox from './AccordionBox.vue'
 import ChartLegend from './ChartLegend.vue'
+import ChartHelp from './ChartHelp.vue'
 import { ColourKey, LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { lowestGlucosePlugin, TIME_AXIS } from '../util/ChartLabels.js'
 
@@ -120,7 +121,8 @@ function glucoseCurve(label: string, dash: number[],
 export default defineComponent({
     components: {
         AccordionBox,
-        ChartLegend
+        ChartLegend,
+        ChartHelp,
     },
     emits: ["runVisibilityChanged", "hoverTime"],
     props: {
@@ -511,6 +513,34 @@ export default defineComponent({
         </div>
         <!-- what the colours of the curves mean; the summary and the text
              alternative of the chart give the same information in words -->
+        <ChartHelp>
+            <ul>
+                <li>
+                    <span class="help-line" style="border-color: rgb(120, 176, 89)"></span>
+                    <span>The line shows glucose in mmol/L. Time runs from left to right, through the day and the night.</span>
+                </li>
+                <li>
+                    <span class="help-band"></span>
+                    <span>The green band is the target range, 3.9 to 10mmol/L. The line is green in the range, blue above it and red below it.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: rgb(194, 1, 18); border-top-style: dashed; border-top-width: 2px"></span>
+                    <span>The thin dashed red line is 3.9mmol/L. Below it, glucose is low.</span>
+                </li>
+                <li>
+                    <span class="help-dot"></span>
+                    <span>Dots are glucose readings that were written down, such as finger-prick checks.</span>
+                </li>
+                <li>
+                    <span class="help-line" style="border-color: rgb(128, 128, 128); border-top-style: dashed"></span>
+                    <span>After you try a change, the dashed line is the original day. The solid line is the day with the change.</span>
+                </li>
+                <li>
+                    <span class="help-tip">Tip</span>
+                    <span>Point at the chart, or tap it, to read a value. Select a name in the legend to hide or show its line.</span>
+                </li>
+            </ul>
+        </ChartHelp>
         <ChartLegend :lines="lines" :keys="colourKeys" @toggle="toggleLine" @hover="emphasize" />
         <div class="canvas-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>

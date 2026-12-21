@@ -35,7 +35,7 @@ export declare type LegendLine = {
 export declare type ColourKey = { text: string, color: string }
 
 /** size of the symbols, in CSS pixels */
-export const SYMBOL_SIZE = { width: 36, height: 14 }
+export const SYMBOL_SIZE = { width: 36, height: 18 }
 
 /** the entries of the legend, as the options of the chart define them */
 export function legendItems(chart: Chart): LegendItem[] {
@@ -66,6 +66,10 @@ function symbolOf(item: LegendItem): string {
     }
     ctx.scale(scale, scale)
     const style = item.pointStyle
+    if (style && typeof style === "object" && "src" in style && style.src) {
+        // an image (e.g. the syringe of an insulin dose): used as it is
+        return style.src
+    }
     if (style && typeof style === "object") {
         // a picture, e.g. a line pattern: as large as fits
         const picture = <HTMLCanvasElement>style
@@ -115,7 +119,8 @@ export function legendLinesPlugin(onChange: (lines: LegendLine[]) => void): Plug
             const json = JSON.stringify(lines.map((line, i) => {
                 const item = items[i]
                 const dataset = <any>chart.data.datasets[line.index] ?? {}
-                return [line, typeof item.pointStyle === "string" ? item.pointStyle : "picture",
+                const style = <any>item.pointStyle
+                return [line, typeof style === "string" ? style : style?.src ?? "picture",
                     item.fillStyle, item.strokeStyle, dataset.borderDash, dataset.borderWidth]
             }))
             if (json !== last) {

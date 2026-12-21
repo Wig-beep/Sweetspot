@@ -61,16 +61,14 @@ export default defineComponent({
                     @click="$emit('toggle', line.index)"
                     @mouseenter="$emit('hover', line.index)" @mouseleave="$emit('hover', null)"
                     @focus="$emit('hover', line.index)" @blur="$emit('hover', null)">
-                    <img v-if="line.symbol" :src="line.symbol" alt=""
-                        :width="size.width" :height="size.height" />
+                    <img v-if="line.symbol" :src="line.symbol" alt="" :height="size.height" />
                     <!-- changes have buttons of the same name in the scenario -->
                     <span class="visually-hidden">Line:</span>
                     <span class="legend-name">{{ short(line.text) }}</span>
                     <span v-if="!line.shown" class="visually-hidden">(hidden)</span>
                 </button>
                 <span v-else class="legend-entry">
-                    <img v-if="line.symbol" :src="line.symbol" alt=""
-                        :width="size.width" :height="size.height" />
+                    <img v-if="line.symbol" :src="line.symbol" alt="" :height="size.height" />
                     {{ short(line.text) }}
                 </span>
             </li>

@@ -345,7 +345,9 @@ input[type=button].ss-primary:hover {
     background-color: var(--ss-primary-dark);
 }
 
+/* (also while the mouse is over a button, whose hover colour is dark) */
 .lt1-container button:focus-visible,
+.lt1-container button.ss-primary:focus-visible:hover,
 input[type=button]:focus-visible {
     background-color: var(--ss-focus);
     border-color: var(--ss-focus);

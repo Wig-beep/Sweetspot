@@ -28,6 +28,8 @@ import EducatorPanel from './EducatorPanel.vue'
 import { buildInfo } from '../util/BuildInfo.js'
 import PatientTimeline from './PatientTimeline.vue'
 import ScenarioComparison from './ScenarioComparison.vue'
+import GuidedTour from './GuidedTour.vue'
+import { TOUR_STEPS, TOUR_SCENARIO, TOUR_SCENARIO_STEP, TOUR_CHANGE_STEP } from '../util/TourSteps.js'
 import TeachingScenarioPanel from './TeachingScenarioPanel.vue'
 import AccordionBox from './AccordionBox.vue'
 import {
@@ -133,6 +135,7 @@ export default defineComponent({
         ChartInsulinCarbs,
         PatientTimeline,
         ScenarioComparison,
+        GuidedTour,
         TeachingScenarioPanel,
         AccordionBox,
         EducatorPanel,
@@ -184,6 +187,7 @@ export default defineComponent({
             updateReady: false,
             /** whether the introduction is shown (on the first visit) */
             showIntro: !introSeen(),
+            tourSteps: TOUR_STEPS,
         }
     },
 
@@ -572,6 +576,31 @@ export default defineComponent({
             this.$nextTick(() => (<HTMLElement>this.$refs.introLink)?.focus())
         },
         /** shows the introduction again */
+        /** starts the tour of the page */
+        startTour(): void {
+            (<InstanceType<typeof GuidedTour>>this.$refs.tour).start()
+        },
+        /**
+         * Prepares a step of the tour: the tour is shown on a real scenario,
+         * so one is opened, and later its first change is tried, unless the
+         * learner has done so already.
+         */
+        tourStep(index: number): void {
+            if (index >= TOUR_SCENARIO_STEP && !this.patientEvents && this.scenarios.length) {
+                // a day on which a change makes a clear difference
+                this.loadScenario(this.scenarios.find((s) => s.id === TOUR_SCENARIO)
+                    ?? this.scenarios[0])
+            }
+            const scenario = this.activeScenario
+            if (index === TOUR_CHANGE_STEP && scenario?.whatIfs.length && !this.isEdited) {
+                this.patientEvents = structuredClone(toRaw(scenario.whatIfs[0].events))
+                this.run()
+            }
+        },
+        /** after the tour, focus goes back to where it was started */
+        tourClosed(): void {
+            this.$nextTick(() => (<HTMLElement>(this.$refs.tourButton))?.focus())
+        },
         openIntro(): void {
             this.showIntro = true
             this.$nextTick(() => (<HTMLElement>this.$refs.intro)?.focus())
@@ -698,11 +727,19 @@ export default defineComponent({
                         see how much of the day glucose was in range.
                     </li>
                 </ol>
+                <p>
+                    New here? The tour shows each part of the page on a
+                    practice day, step by step.
+                </p>
                 <button type="button" @click="hideIntro">Hide this introduction</button>
             </div>
             <p v-else class="ss-intro-link">
                 <a href="#" ref="introLink" @click.prevent="openIntro">How to use SweetSpot</a>
             </p>
+            <button type="button" class="tour-start" ref="tourButton" @click="startTour">
+                Take the tour
+            </button>
+            <GuidedTour ref="tour" :steps="tourSteps" @step="tourStep" @close="tourClosed" />
             <p v-if="scenarioError" class="csv-error" role="alert">{{ scenarioError }}</p>
             <TeachingScenarioPanel :scenarios="scenarios"
                 :activeId="activeScenarioId"
@@ -845,6 +882,10 @@ export default defineComponent({
 
 .ss-intro-link {
     font-size: 0.95rem;
+}
+
+.lt1-container .tour-start {
+    margin: 0 0 1rem 0;
 }
 
 /* the main result, above the charts: two tiles with large numbers */
