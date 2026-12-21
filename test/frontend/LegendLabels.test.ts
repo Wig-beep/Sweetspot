@@ -6,7 +6,7 @@
  */
 
 import { expect } from 'chai'
-import { shortLegendLabel } from '../../src/frontend/util/ResponsiveLegend.js'
+import { shortLegendLabel } from '../../src/frontend/util/LegendLabels.js'
 
 describe("shortLegendLabel", () => {
     it("should leave out units, which the axes give", () => {

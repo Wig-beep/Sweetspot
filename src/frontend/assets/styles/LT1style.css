@@ -23,6 +23,8 @@
     --ss-primary-light: #e3f1f2;
     --ss-focus: #ffeb3b;
     --ss-error: #d5281b;
+    --ss-warning: #a15500;
+    --ss-warning-light: #fff3d6;
     --ss-font: Arial, "Helvetica Neue", Helvetica, sans-serif;
     --ss-radius: 4px;
 }
@@ -280,7 +282,7 @@ main:focus {
 
 /* headings: left aligned, sentence case */
 .lt1-container h2 {
-    font-size: 1.4rem;
+    font-size: 1.5rem;
     line-height: 1.3;
     color: var(--ss-text);
     margin: 0 0 0.75rem 0;
@@ -288,7 +290,7 @@ main:focus {
 }
 
 .lt1-container h3 {
-    font-size: 1.1rem;
+    font-size: 1.2rem;
     color: var(--ss-text);
     text-align: left;
     margin: 0.5rem 0;
@@ -552,6 +554,58 @@ input[type=button]:focus-visible {
     margin: 0.75rem 0;
 }
 
+/* warnings: amber with a mark, so that they do not look like tips (the
+   words say it too: the colour is not the only sign) */
+.ss-inset.ss-warning {
+    position: relative;
+    border-left-color: var(--ss-warning);
+    background-color: var(--ss-warning-light);
+    padding-left: 3rem;
+}
+
+.ss-inset.ss-warning::before {
+    /* the second value hides the mark from screen readers where supported */
+    content: "!";
+    content: "!" / "";
+    position: absolute;
+    left: 0.75rem;
+    top: 0.6rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background-color: var(--ss-warning);
+    color: #ffffff;
+    font-weight: bold;
+    line-height: 1.5rem;
+    text-align: center;
+}
+
+/* choosing a file: a clear drop area with a button like the others */
+.lt1-container input[type=file] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem;
+    border-style: dashed;
+}
+
+.lt1-container input[type=file]::file-selector-button {
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: bold;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.9rem;
+    margin-right: 0.75rem;
+    border-radius: var(--ss-radius);
+    border: 2px solid var(--ss-primary);
+    background-color: var(--ss-card);
+    color: var(--ss-primary-dark);
+    cursor: pointer;
+}
+
+.lt1-container input[type=file]::file-selector-button:hover {
+    background-color: var(--ss-primary-light);
+}
+
 /* chart canvas */
 .canvas-chart {
     height: 260px;
@@ -559,12 +613,7 @@ input[type=button]:focus-visible {
     margin-top: 1rem;
 }
 
-/* phones: taller charts, so that the plot keeps room below the legend */
 @media screen and (max-width: 480px) {
-    .canvas-chart {
-        height: 320px;
-    }
-
     .box {
         padding: 0.75rem;
     }

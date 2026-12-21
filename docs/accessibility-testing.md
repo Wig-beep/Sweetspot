@@ -57,6 +57,5 @@ assistive technology (#40, #23).
 
 ## Known issues
 
-See the [accessibility statement](../src/frontend/assets/pages/accessibility.html). The legend drawn on each chart
-works only with a mouse or by touch; "Show or hide lines" under each chart does the same with a keyboard (check it
-with a screen reader).
+See the [accessibility statement](../src/frontend/assets/pages/accessibility.html). The legend above each chart
+is a list of buttons that show or hide its lines (check with a screen reader that each says whether its line is shown).

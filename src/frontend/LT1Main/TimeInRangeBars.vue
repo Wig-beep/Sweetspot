@@ -14,7 +14,7 @@ type Part = { key: "high" | "inRange" | "low", label: string, percent: number }
 
 /**
  * Stacked time-in-range bars (high, in range, low) of one or more days,
- * side by side, as in CGM reports. The percentages are written next to each
+ * one above the other, as horizontal bars. The percentages are written next to each
  * bar, so the bars themselves are hidden from screen readers.
  */
 export default defineComponent({
@@ -26,13 +26,13 @@ export default defineComponent({
     },
 
     methods: {
-        /** parts of a bar, from top to bottom */
+        /** parts of a bar, from left (low glucose) to right (high) */
         parts(metrics: GlucoseMetrics): Part[] {
             const value = (percent: number) => isFinite(percent) ? percent : 0
             return [
-                { key: "high", label: "High (above 10)", percent: value(metrics.timeAboveRange) },
-                { key: "inRange", label: "In range (3.9 to 10)", percent: value(metrics.timeInRange) },
                 { key: "low", label: "Low (below 3.9)", percent: value(metrics.timeBelowRange) },
+                { key: "inRange", label: "In range (3.9 to 10)", percent: value(metrics.timeInRange) },
+                { key: "high", label: "High (above 10)", percent: value(metrics.timeAboveRange) },
             ]
         },
     },
@@ -44,35 +44,34 @@ export default defineComponent({
     <div class="tir-days">
         <figure v-for="day in days" :key="day.name" class="tir-day">
             <figcaption>{{ day.name }}</figcaption>
-            <div class="tir-body">
-                <div class="tir-bar" aria-hidden="true">
-                    <span v-for="part in parts(day.metrics)" :key="part.key"
-                        :class="'tir-' + part.key"
-                        :style="{ flexGrow: part.percent }"></span>
-                </div>
-                <ul class="tir-values">
-                    <li v-for="part in parts(day.metrics)" :key="part.key">
-                        <span class="tir-swatch" :class="'tir-' + part.key" aria-hidden="true"></span>
-                        <span>{{ part.label }}</span>
-                        <strong>{{ Math.round(part.percent) }}%</strong>
-                    </li>
-                </ul>
+            <div class="tir-bar" aria-hidden="true">
+                <span v-for="part in parts(day.metrics)" :key="part.key"
+                    :class="'tir-' + part.key"
+                    :style="{ flexGrow: part.percent }"></span>
             </div>
+            <ul class="tir-values">
+                <li v-for="part in parts(day.metrics)" :key="part.key">
+                    <span class="tir-swatch" :class="'tir-' + part.key" aria-hidden="true"></span>
+                    <span>{{ part.label }}</span>
+                    <strong>{{ Math.round(part.percent) }}%</strong>
+                </li>
+            </ul>
         </figure>
     </div>
 </template>
 
 
 <style scoped>
+/* one day above the other, with bars of the same width, so that they can
+   be compared at a glance */
 .tir-days {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
+    flex-direction: column;
+    gap: 0.9rem;
     margin: 0.5rem 0 1rem 0;
 }
 
 .tir-day {
-    flex: 1 1 10rem;
     margin: 0;
     min-width: 0;
 }
@@ -82,31 +81,22 @@ export default defineComponent({
     margin-bottom: 0.25rem;
 }
 
-.tir-body {
-    display: flex;
-    gap: 0.75rem;
-    align-items: stretch;
-}
-
 /* the colours of the glucose chart */
 .tir-bar {
-    flex: none;
-    width: 2rem;
-    height: 8.5rem;
+    height: 1.75rem;
     display: flex;
-    flex-direction: column;
     border: 1px solid var(--ss-border-strong);
     background: var(--ss-card);
 }
 
 .tir-bar span {
     flex-basis: 0;
-    min-height: 0;
+    min-width: 0;
 }
 
 /* a thin line between parts, so that they can be told apart without colour */
 .tir-bar span + span {
-    border-top: 1px solid var(--ss-card);
+    border-left: 2px solid var(--ss-card);
 }
 
 .tir-high {
@@ -124,27 +114,25 @@ export default defineComponent({
 .tir-values {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin: 0.35rem 0 0 0;
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.15rem 1.25rem;
     font-size: 0.95rem;
 }
 
 .tir-values li {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: 0.4rem;
+    display: flex;
     align-items: center;
-    line-height: 1.3;
+    gap: 0.4rem;
 }
 
 .tir-values strong {
-    grid-column: 2;
-    font-size: 1.1rem;
+    font-size: 1.05rem;
 }
 
 .tir-swatch {
+    flex: none;
     display: inline-block;
     width: 0.75rem;
     height: 0.75rem;

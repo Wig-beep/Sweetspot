@@ -14,7 +14,6 @@ import PatientEvent from '../../types/PatientEvent.js'
 import { SimulationResult } from '../../types/SimulationResult.js'
 import colors from '../util/Colors.js'
 import { LOGGED_DAY_DASH, lineSwatch, runDash } from '../util/LineStyles.js'
-import { fitLegendToWidth, shortLegendLabel, SMALL_CHART_WIDTH } from '../util/ResponsiveLegend.js'
 import {
     exercisePlugin,
     fixAxisWidth,
@@ -25,7 +24,7 @@ import {
     timeAtPointer,
 } from '../util/ChartSync.js'
 import AccordionBox from './AccordionBox.vue'
-import ChartLineToggles from './ChartLineToggles.vue'
+import ChartLegend from './ChartLegend.vue'
 import { LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { amountLabelsPlugin, TIME_AXIS } from '../util/ChartLabels.js'
 
@@ -63,7 +62,7 @@ export default defineComponent({
     },
     components: {
         AccordionBox,
-        ChartLineToggles
+        ChartLegend
     },
     data() {
         return {
@@ -185,7 +184,6 @@ export default defineComponent({
                 ]
             },
             options: {
-                onResize: (chart, size) => fitLegendToWidth(chart, size),
                 // shared hover line with the glucose chart
                 onHover: (event, _elements, chart) =>
                     this.$emit("hoverTime", timeAtPointer(event, chart)),
@@ -234,6 +232,8 @@ export default defineComponent({
                 },
                 plugins: {
                     legend: {
+                        // shown above the chart instead (see ChartLegend)
+                        display: false,
                         // a what-if run is shown and hidden as a whole
                         onClick: (event, item, legend) => {
                             const dataset = <RunDataset>
@@ -285,11 +285,6 @@ export default defineComponent({
                                             <number[]>dataset.borderDash ?? [],
                                             2, IOB_COLOR)
                                     }
-                                    // shorter names on phones, so that the
-                                    // plot keeps its room (#22)
-                                    if (chart.width < SMALL_CHART_WIDTH) {
-                                        item.text = shortLegendLabel(item.text)
-                                    }
                                 }
                                 return items
                             },
@@ -313,7 +308,6 @@ export default defineComponent({
                 },
             },
         })
-        fitLegendToWidth(this.chart)
     },
     methods: {
         /** shows or hides a line, as its legend entry does */
@@ -543,10 +537,10 @@ export default defineComponent({
 
 <template>
     <AccordionBox :title="$t('title')" :initial="true">
+        <ChartLegend :lines="lines" @toggle="toggleLine" />
         <div class="canvas-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>
         </div>
-        <ChartLineToggles :lines="lines" @toggle="toggleLine" />
     </AccordionBox>
 </template>
 

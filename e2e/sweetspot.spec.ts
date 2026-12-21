@@ -186,6 +186,100 @@ test.describe('quizzes', () => {
     })
 })
 
+test.describe('views', () => {
+
+    test('before a day is chosen, a prompt is shown instead of empty charts', async ({ page }) => {
+        await open(page)
+        await expect(page.locator('.results-empty')).toContainText('Choose a practice scenario')
+        await expect(page.locator('canvas').first()).toBeHidden()
+        await page.getByRole('radio', { name: 'Treating a hypo' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        await expect(page.locator('.results-empty')).toHaveCount(0)
+        await expect(page.locator('canvas').first()).toBeVisible()
+    })
+
+    test('results are shown after the introduction is hidden', async ({ page }) => {
+        await open(page)
+        await page.getByRole('button', { name: 'Hide this introduction' }).click()
+        await page.getByRole('radio', { name: 'Treating a hypo' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        await expect(page.locator('.result-tile')).toHaveCount(2)
+    })
+
+    test('scenarios are cards that say what you will learn, and stay radio buttons', async ({ page }) => {
+        await open(page)
+        const radio = page.getByRole('radio', { name: 'Drinking alcohol' })
+        // the title is the name, what you will learn the description
+        await expect(radio).toHaveAccessibleName('Drinking alcohol')
+        await expect(radio).toHaveAccessibleDescription(/How alcohol can cause a hypo hours later/)
+        // a click anywhere on the card chooses it
+        await page.locator('.scenario-option', { hasText: 'Drinking alcohol' }).locator('.scenario-goal').click()
+        await expect(radio).toBeChecked()
+        await expect(page.locator('.scenario-option.selected')).toHaveCount(1)
+        await expect(page.getByRole('status')).toContainText('Original day: 25% in range')
+    })
+
+    test('the main result is shown as tiles, and the change on the charts is marked', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Taking correction doses too close together' }).check()
+        const tiles = page.locator('.result-tile')
+        await expect(tiles).toHaveCount(2)
+        await expect(tiles.first().locator('.visually-hidden')).toHaveText('Time in range: 51%.')
+        // (on phones the changes are in the sheet, which is closed)
+        const change = page.locator('#whatifList button', { hasText: '1 correction, then wait' })
+        await expect(change).toHaveAttribute('aria-pressed', 'false')
+        // the lines of the charts have other names than the changes
+        await expect(page.getByRole('button', { name: 'Line: Original day' })).toHaveCount(1)
+
+        await tryChange(page, '1 correction, then wait')
+        await expect(page.getByRole('status')).toContainText('With change (1 correction')
+        await expect(tiles.first().locator('.visually-hidden'))
+            .toHaveText('Time in range: 51% on the original day, 85% with the change.')
+        await expect(tiles.first().locator('.tile-numbers')).toHaveText(/51%\s*→\s*85%/)
+        await expect(tiles.nth(1).locator('.visually-hidden'))
+            .toHaveText('Time low: 33% on the original day, 0% with the change.')
+        await expect(change).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.locator('.whatif-showing')).toHaveCount(1)
+        await expect(page.locator('#whatifList button', { hasText: '2 corrections' }))
+            .toHaveAttribute('aria-pressed', 'false')
+
+        // the summary: a bar for each day, and words where nothing changed
+        await expect(page.locator('.tir-day')).toHaveCount(2)
+        await expect(page.locator('table.scenario-comparison')).toContainText('no change')
+    })
+
+    test('warnings are marked as warnings, tips are not', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
+        await expect(page.getByRole('status')).toContainText('Original day:')
+        await expect(page.locator('.model-note')).toHaveClass(/ss-warning/)
+        await expect(page.locator('.results-caution')).toHaveClass(/ss-warning/)
+        await expect(page.locator('.ss-intro')).not.toHaveClass(/ss-warning/)
+        // a note that is not about what cannot be shown stays a note
+        await page.getByRole('radio', { name: 'High-fat meals, like pizza' }).check()
+        await expect(page.locator('.model-note')).not.toHaveClass(/ss-warning/)
+    })
+
+    test('the note on the simulation is whole on computers, and opens on phones', async ({ page, isMobile }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
+        const rest = page.locator('.model-note .note-rest')
+        const more = page.getByRole('button', { name: 'Read more' })
+        await expect(page.locator('.model-note')).toContainText('cannot show what alcohol does to your liver')
+        if (!isMobile) {
+            await expect(rest).toBeVisible()
+            await expect(more).toHaveCount(0)
+            return
+        }
+        await expect(rest).toBeHidden()
+        await expect(more).toHaveAttribute('aria-expanded', 'false')
+        await more.click()
+        await expect(rest).toBeVisible()
+        await expect(rest).toContainText('Do not use these charts to decide')
+        await expect(page.getByRole('button', { name: 'Read less' })).toHaveAttribute('aria-expanded', 'true')
+    })
+})
+
 test.describe('alcohol and illness', () => {
 
     test('alcohol: the simulation says what it cannot show, and the quiz is from the course', async ({ page }) => {
@@ -699,30 +793,32 @@ test.describe('layout and accessibility', () => {
         await tryChange(page, '2 corrections')
         await expect(page.getByRole('status')).toContainText('With change (2 corrections)')
 
-        const glucose = page.locator('.line-toggles').first()
-        const insulin = page.locator('.line-toggles').nth(1)
-        const earlier = (list: typeof glucose) => list.getByRole('checkbox', { name: '1 correction, then wait' })
+        const glucose = page.locator('.chart-legend').first()
+        const insulin = page.locator('.chart-legend').nth(1)
+        const earlier = (list: typeof glucose) => list.getByRole('button', { name: '1 correction, then wait' })
 
-        // keyboard only: open the lists
-        for (const list of [glucose, insulin]) {
-            await list.locator('summary').focus()
-            await page.keyboard.press('Enter')
-        }
-        // the earlier change is hidden in both charts, as in their legends
-        await expect(earlier(glucose)).not.toBeChecked()
-        await expect(earlier(insulin)).not.toBeChecked()
+        // the earlier change is hidden in both charts, and their legends say so
+        await expect(earlier(glucose)).toHaveAttribute('aria-pressed', 'false')
+        await expect(earlier(insulin)).toHaveAttribute('aria-pressed', 'false')
+        await expect(earlier(glucose)).toContainText('(hidden)')
 
-        // move to the change and tick it
+        // keyboard only: move to the change and show it
         await earlier(glucose).focus()
         await page.keyboard.press('Space')
-        await expect(earlier(glucose)).toBeChecked()
-        await expect(earlier(insulin)).toBeChecked()
+        await expect(earlier(glucose)).toHaveAttribute('aria-pressed', 'true')
+        await expect(earlier(insulin)).toHaveAttribute('aria-pressed', 'true')
+        await expect(earlier(glucose)).toBeFocused()
 
         // and hidden again
-        await page.keyboard.press('Space')
-        await expect(earlier(glucose)).not.toBeChecked()
-        await expect(earlier(insulin)).not.toBeChecked()
-        await expect(glucose.getByRole('checkbox', { name: 'Original day' })).toBeChecked()
+        await page.keyboard.press('Enter')
+        await expect(earlier(glucose)).toHaveAttribute('aria-pressed', 'false')
+        await expect(earlier(insulin)).toHaveAttribute('aria-pressed', 'false')
+        await expect(glucose.getByRole('button', { name: 'Original day' })).toHaveAttribute('aria-pressed', 'true')
+        // one legend for each chart: colours, lines with their symbols, and the target range
+        await expect(glucose).toContainText('High (above 10)')
+        await expect(glucose).toContainText('Target range 3.9–10.0')
+        await expect(insulin.getByRole('button', { name: 'Line: Original meal', exact: true })).toBeVisible()
+        expect(await glucose.locator('img').first().getAttribute('src')).toMatch(/^data:image\/png/)
     })
 
     test('the start page has no WCAG 2.2 AA problems', async ({ page }) => {
@@ -739,10 +835,6 @@ test.describe('layout and accessibility', () => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.getByRole('button', { name: 'Edit the day yourself' }).click()
         await expect(page.getByRole('status')).toContainText('With change')
-        // the lines lists, opened
-        for (const summary of await page.locator('.line-toggles summary').all()) {
-            await summary.click()
-        }
         // on phones, entries scrolled half under the bars at the bottom of
         // the screen count as small targets; check from a fixed position
         await page.evaluate(() => window.scrollTo(0, 0))

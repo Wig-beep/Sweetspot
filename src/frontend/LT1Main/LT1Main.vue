@@ -219,6 +219,41 @@ export default defineComponent({
                 ...(this.originalPatientEvents ?? []),
             ])
         },
+        /** name of the scenario change that is shown on the charts, if any */
+        activeWhatIfLabel(): string | null {
+            if (!this.patientEvents || !this.isEdited) {
+                return null
+            }
+            return this.scenarioWhatIfLabel(JSON.stringify(this.patientEvents)) ?? null
+        },
+        /**
+         * the main results as tiles: the number of the original day and,
+         * after a change, the number with it; with the same in words
+         */
+        resultTiles(): { kind: string, label: string, before: string | null,
+            now: string, caption: string, sentence: string }[] {
+            const metrics = this.metrics
+            if (!metrics) {
+                return []
+            }
+            const baseline = this.baselineMetrics
+            const tile = (kind: string, label: string, note: string,
+                key: "timeInRange" | "timeBelowRange") => {
+                const now = this.percent(metrics[key])
+                const before = baseline ? this.percent(baseline[key]) : null
+                return {
+                    kind, label, before, now,
+                    caption: (before ? "original day, then with the change" : "of the day") + note,
+                    sentence: before
+                        ? `${label}: ${before} on the original day, ${now} with the change.`
+                        : `${label}: ${now}.`,
+                }
+            }
+            return [
+                tile("tile-range", "Time in range", "", "timeInRange"),
+                tile("tile-low", "Time low", "", "timeBelowRange"),
+            ]
+        },
         /** days summarised in the text alternatives of the charts */
         describedDays(): DescribedDay[] {
             if (!this.metrics) {
@@ -595,12 +630,14 @@ export default defineComponent({
         },
         resetCharts() {
             for (const chart in this.$refs) {
-                (<any>this.$refs[chart]).reset?.()
+                // (a reference is null while its element is not shown,
+                // e.g. the introduction once it is hidden)
+                (<any>this.$refs[chart])?.reset?.()
             }
         },
         propagateSimulationResults(simResults: SimulationResult[]) {
             for (const chart in this.$refs) {
-                (<any>this.$refs[chart]).setSimulationResults?.(simResults) 
+                (<any>this.$refs[chart])?.setSimulationResults?.(simResults)
             }
         },
         timelineChanged(events: PatientEvent[]): void {
@@ -669,6 +706,7 @@ export default defineComponent({
             <p v-if="scenarioError" class="csv-error" role="alert">{{ scenarioError }}</p>
             <TeachingScenarioPanel :scenarios="scenarios"
                 :activeId="activeScenarioId"
+                :activeWhatIf="activeWhatIfLabel"
                 @load="loadScenario" @whatIf="applyWhatIf"
                 @showOriginal="showOriginalDay" />
 
@@ -723,11 +761,15 @@ export default defineComponent({
         </section>
         <section class="box lt1-results" aria-labelledby="results-heading">
             <h2 id="results-heading">What happens to glucose</h2>
-            <p v-if="!metrics" class="ss-hint">
-                Choose a practice scenario or upload a day to see the results here.
-            </p>
-            <div v-if="ownData" class="ss-inset own-data-notice">{{ ownDataNotice }}</div>
-            <div v-if="eventWarnings.length" class="ss-inset results-warning">
+            <!-- instead of empty charts, before a day is chosen -->
+            <div v-if="!metrics && !calculating && !simulationError" class="results-empty">
+                <svg viewBox="0 0 48 24" aria-hidden="true" focusable="false">
+                    <path d="M2 18c6 0 7-12 14-12s8 9 14 9 8-5 16-5" />
+                </svg>
+                <p>Choose a practice scenario or upload a day to see the results here.</p>
+            </div>
+            <div v-if="ownData" class="ss-inset ss-warning own-data-notice">{{ ownDataNotice }}</div>
+            <div v-if="eventWarnings.length" class="ss-inset ss-warning results-warning">
                 <h3>Check these amounts</h3>
                 <ul>
                     <li v-for="warning in eventWarnings" :key="warning">{{ warning }}</li>
@@ -736,25 +778,24 @@ export default defineComponent({
             <p v-if="modelNote" class="csv-error" role="alert">{{ modelNote }}</p>
             <!-- the main result first, before the charts -->
             <div v-if="metrics && !modelNote" class="results-headline">
-                <template v-if="baselineMetrics">
-                    <p>
-                        Time in range: <strong>{{ percent(baselineMetrics.timeInRange) }}</strong>
-                        on the original day, <strong>{{ percent(metrics.timeInRange) }}</strong>
-                        with the change.
-                    </p>
-                    <p>
-                        Time low: <strong>{{ percent(baselineMetrics.timeBelowRange) }}</strong>
-                        on the original day, <strong>{{ percent(metrics.timeBelowRange) }}</strong>
-                        with the change.
-                    </p>
-                </template>
-                <p v-else>
-                    Time in range: <strong>{{ percent(metrics.timeInRange) }}</strong>.
-                    Time low: <strong>{{ percent(metrics.timeBelowRange) }}</strong>.
-                </p>
+                <div v-for="tile in resultTiles" :key="tile.label" class="result-tile" :class="tile.kind">
+                    <!-- read as a sentence; the tile shows the same numbers -->
+                    <p class="visually-hidden">{{ tile.sentence }}</p>
+                    <div aria-hidden="true">
+                        <span class="tile-label">{{ tile.label }}</span>
+                        <span class="tile-numbers">
+                            <template v-if="tile.before">
+                                <span class="tile-before">{{ tile.before }}</span>
+                                <span class="tile-arrow">→</span>
+                            </template>
+                            <strong>{{ tile.now }}</strong>
+                        </span>
+                        <span class="tile-caption">{{ tile.caption }}</span>
+                    </div>
+                </div>
             </div>
             <!-- e.g. alcohol: more time in range must not be read as safer -->
-            <div v-if="metrics && activeScenario?.simulationLimited" class="ss-inset results-caution">
+            <div v-if="metrics && activeScenario?.simulationLimited" class="ss-inset ss-warning results-caution">
                 <strong>Take care:</strong> the simulation cannot show the main
                 effect in this scenario. More time in range here does not mean
                 a choice is safer. Follow what your course teaches.
@@ -762,13 +803,17 @@ export default defineComponent({
             <p class="visually-hidden" role="status">{{ statusMessage }}</p>
             <p v-if="calculating" class="ss-hint calculating">Working out the results…</p>
             <p v-if="simulationError" class="csv-error" role="alert">{{ simulationError }}</p>
-            <ChartGlucose ref="chartGlucose" :description="glucoseDescription"
-                @runVisibilityChanged="syncInsulinRuns"
-                @hoverTime="hoverTimeChanged" />
-            <ChartInsulinCarbs ref="chartInsulinCarbs"
-                :description="insulinDescription"
-                @runVisibilityChanged="insulinRunVisibilityChanged"
-                @hoverTime="hoverTimeChanged" />
+            <!-- the charts stay in the page (they are filled by the
+                 simulation), but are not shown empty -->
+            <div v-show="metrics">
+                <ChartGlucose ref="chartGlucose" :description="glucoseDescription"
+                    @runVisibilityChanged="syncInsulinRuns"
+                    @hoverTime="hoverTimeChanged" />
+                <ChartInsulinCarbs ref="chartInsulinCarbs"
+                    :description="insulinDescription"
+                    @runVisibilityChanged="insulinRunVisibilityChanged"
+                    @hoverTime="hoverTimeChanged" />
+            </div>
             <ScenarioComparison :metrics="metrics" :baseline="baselineMetrics"
                 :isLoggedDay="patientEvents !== null"
                 :noVerdict="activeScenario?.simulationLimited === true" />
@@ -802,20 +847,87 @@ export default defineComponent({
     font-size: 0.95rem;
 }
 
-/* the main result, above the charts */
+/* the main result, above the charts: two tiles with large numbers */
 .results-headline {
-    font-size: 1.15rem;
-    border-left: 8px solid var(--ss-primary);
-    padding: 0.25rem 0 0.25rem 1rem;
-    margin: 0 0 0.5rem 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0 0 0.75rem 0;
 }
 
-.results-headline p {
-    margin: 0.25rem 0;
+.result-tile {
+    flex: 1 1 8.5rem;
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--ss-border);
+    border-top: 6px solid var(--ss-primary);
+    border-radius: var(--ss-radius);
+    padding: 0.5rem 0.9rem 0.6rem 0.9rem;
+    background-color: var(--ss-card);
 }
 
-.results-headline strong {
-    font-size: 1.3rem;
+/* the colours of the glucose chart (dark enough as borders) */
+.result-tile.tile-range {
+    border-top-color: rgb(77, 124, 51);
+}
+
+.result-tile.tile-low {
+    border-top-color: rgb(194, 1, 18);
+}
+
+.result-tile span {
+    display: block;
+}
+
+.tile-label {
+    font-weight: bold;
+}
+
+.result-tile .tile-numbers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    line-height: 1.2;
+}
+
+.tile-numbers strong {
+    font-size: 2.25rem;
+}
+
+.result-tile .tile-before,
+.result-tile .tile-arrow {
+    display: inline;
+    font-size: 1.4rem;
+    color: var(--ss-text-secondary);
+}
+
+.tile-caption {
+    font-size: 0.9rem;
+    color: var(--ss-text-secondary);
+}
+
+/* before a day is chosen */
+.results-empty {
+    border: 2px dashed var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--ss-text-secondary);
+}
+
+.results-empty svg {
+    width: 6rem;
+    height: 3rem;
+    fill: none;
+    stroke: var(--ss-primary);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.results-empty p {
+    margin: 0.5rem 0 0 0;
+    font-size: 1.1rem;
 }
 
 /* error message: red bar on the left, as in the NHS design system */

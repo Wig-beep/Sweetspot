@@ -18,7 +18,6 @@ import glucoseColor, {
     glucoseColorLineSegment
 } from '../util/ChartGlucoseColor.js'
 import { LOGGED_DAY_DASH, lineSwatch, runDash } from '../util/LineStyles.js'
-import { fitLegendToWidth } from '../util/ResponsiveLegend.js'
 import {
     EXERCISE_BORDER,
     EXERCISE_COLOR,
@@ -32,8 +31,8 @@ import {
     timeAtPointer,
 } from '../util/ChartSync.js'
 import AccordionBox from './AccordionBox.vue'
-import ChartLineToggles from './ChartLineToggles.vue'
-import { LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
+import ChartLegend from './ChartLegend.vue'
+import { ColourKey, LegendLine, legendLinesPlugin, toggleLegendLine } from '../util/LegendToggles.js'
 import { lowestGlucosePlugin, TIME_AXIS } from '../util/ChartLabels.js'
 
 /** index of the dataset showing the logged day in a what-if comparison */
@@ -121,7 +120,7 @@ function glucoseCurve(label: string, dash: number[],
 export default defineComponent({
     components: {
         AccordionBox,
-        ChartLineToggles
+        ChartLegend
     },
     emits: ["runVisibilityChanged", "hoverTime"],
     props: {
@@ -150,6 +149,14 @@ export default defineComponent({
         return { chart }
     },
     computed: {
+        /** what the colours of the curves mean */
+        colourKeys(): ColourKey[] {
+            return [
+                { text: this.$t("keyHigh"), color: "rgb(90, 150, 250)" },
+                { text: this.$t("keyInRange"), color: "rgb(120, 176, 89)" },
+                { text: this.$t("keyLow"), color: "rgb(194, 1, 18)" },
+            ]
+        },
         canvasid(): string {
             return "canvas_glucose_concentration"
         },
@@ -191,7 +198,6 @@ export default defineComponent({
                 ],
             },
             options: {
-                onResize: (chart, size) => fitLegendToWidth(chart, size),
                 // shared hover line with the insulin and food chart
                 onHover: (event, _elements, chart) =>
                     this.$emit("hoverTime", timeAtPointer(event, chart)),
@@ -235,6 +241,8 @@ export default defineComponent({
                         },
                     },
                     legend: {
+                        // shown above the chart instead (see ChartLegend)
+                        display: false,
                         onClick: (event, item, legend) => {
                             // the target range entry cannot be hidden
                             if ((item.datasetIndex ?? -1) < 0) return
@@ -242,10 +250,6 @@ export default defineComponent({
                                 legend, event, item, legend)
                             this.$emit("runVisibilityChanged")
                         },
-                        // emphasise the curve whose legend entry is hovered
-                        onHover: (_event, item) =>
-                            this.emphasize(item.datasetIndex ?? null),
-                        onLeave: () => this.emphasize(null),
                         labels: {
                             // show the line pattern of curves in the legend
                             generateLabels: (chart) => {
@@ -316,7 +320,6 @@ export default defineComponent({
                 },
             },
         })
-        fitLegendToWidth(this.chart)
     },
     methods: {
         /** shows or hides a line, as its legend entry does */
@@ -508,55 +511,15 @@ export default defineComponent({
         </div>
         <!-- what the colours of the curves mean; the summary and the text
              alternative of the chart give the same information in words -->
-        <ul class="glucose-key" :aria-label="$t('key')">
-            <li><span class="key-line key-high" aria-hidden="true"></span>{{ $t("keyHigh") }}</li>
-            <li><span class="key-line key-in-range" aria-hidden="true"></span>{{ $t("keyInRange") }}</li>
-            <li><span class="key-line key-low" aria-hidden="true"></span>{{ $t("keyLow") }}</li>
-        </ul>
+        <ChartLegend :lines="lines" :keys="colourKeys" @toggle="toggleLine" @hover="emphasize" />
         <div class="canvas-chart">
             <canvas :id="canvasid" role="img" :aria-label="description"></canvas>
         </div>
-        <ChartLineToggles :lines="lines" @toggle="toggleLine" />
     </AccordionBox>
 </template>
 
 
 <style scoped>
-.glucose-key {
-    list-style: none;
-    padding: 0;
-    margin: 0.25rem 0 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    font-size: 0.9rem;
-    color: var(--ss-text-secondary);
-}
-
-.glucose-key li {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.key-line {
-    display: inline-block;
-    width: 1.5rem;
-    height: 0;
-    border-top: 4px solid;
-}
-
-.key-high {
-    border-color: rgb(90, 150, 250);
-}
-
-.key-in-range {
-    border-color: rgb(120, 176, 89);
-}
-
-.key-low {
-    border-color: rgb(194, 1, 18);
-}
 </style>
 
 

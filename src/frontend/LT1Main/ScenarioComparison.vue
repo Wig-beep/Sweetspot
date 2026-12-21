@@ -103,6 +103,9 @@ export default defineComponent({
             if (!isFinite(rounded)) {
                 return "-"
             }
+            if (rounded === 0) {
+                return this.$t("noChange")
+            }
             const sign = rounded > 0 ? "+" : ""
             return sign + rounded.toFixed(row.decimals) + unitText(row)
         },
@@ -222,6 +225,7 @@ export default defineComponent({
     "whatif": "With change",
     "simulated": "Simulated day",
     "change": "Difference",
+    "noChange": "no change",
     "hint": "Try a change in a scenario, or change the timeline, to compare it with the original day.",
     "timeInRange": "Time in range (3.9 to 10mmol/L)",
     "timeBelowRange": "Time low (below 3.9mmol/L)",
