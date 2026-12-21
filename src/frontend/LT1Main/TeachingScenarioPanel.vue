@@ -115,6 +115,10 @@ export default defineComponent({
             <h3>{{ active.title }}</h3>
             <p><strong>What you will learn:</strong> {{ active.goal }}</p>
             <p>{{ active.story }}</p>
+            <!-- before the changes to try: what the simulation cannot show -->
+            <div v-if="active.modelNote" class="ss-inset model-note">
+                <strong>About this simulation:</strong> {{ active.modelNote }}
+            </div>
 
             <!-- on phones, a sheet at the bottom of the screen, so that the
                  changes can be tried while looking at the charts -->
@@ -146,7 +150,6 @@ export default defineComponent({
                 </ul>
             </details>
 
-            <p v-if="active.modelNote" class="ss-hint">{{ active.modelNote }}</p>
             <div class="ss-inset">
                 This is practice with a made-up person. It cannot tell you what
                 dose to take. Always follow the advice of your diabetes team.

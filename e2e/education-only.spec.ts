@@ -13,7 +13,7 @@ const sampleMDI = fileURLToPath(
 test('own data cannot be opened, scenarios work', async ({ page }, testInfo) => {
     await page.goto('/SweetSpot.html')
     await expect(page.getByRole('group', { name: 'Practice scenario' }).getByRole('radio'))
-        .toHaveCount(5)
+        .toHaveCount(7)
     await expect(page.getByText('Or use your own day')).toHaveCount(0)
     await expect(page.getByText('This version of SweetSpot does not open your own data'))
         .toBeVisible()

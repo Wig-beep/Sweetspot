@@ -405,6 +405,10 @@ export default defineComponent({
                 sensor: SENSOR,
                 options: { ...SIMULATION_OPTIONS, ...this.simulationSpan },
                 withExercise,
+                // a scenario can make the virtual person unwell (insulin
+                // works less well); other days use the person as it is
+                ...(this.activeScenario?.insulinSensitivity !== undefined
+                    ? { insulinSensitivity: this.activeScenario.insulinSensitivity } : {}),
             }
         },
         /** simulates the original day, unless it is unchanged since the last run */

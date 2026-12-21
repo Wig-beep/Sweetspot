@@ -11,6 +11,7 @@ import PatientEvent from '../types/PatientEvent.js'
 import { ParameterValues } from '../types/ParametricModule.js'
 import Sensor from '../types/Sensor.js'
 import { EventSimulation, simulateEvents } from './SimulateEvents.js'
+import { scaleInsulinSensitivity } from './InsulinSensitivity.js'
 
 /**
  * A module (virtual person or sensor) described by its model id and
@@ -31,6 +32,11 @@ export declare type SimulationRequest = {
     options: Partial<SimulatorOptions>
     /** see simulateEvents */
     withExercise: boolean
+    /**
+     * how well insulin works for the virtual person, 1 being usual (a
+     * scenario of illness sets less); see InsulinSensitivity
+     */
+    insulinSensitivity?: number
 }
 
 /** loads the class of a module by its type and model id */
@@ -54,8 +60,13 @@ export async function simulateRequest(request: SimulationRequest,
     load: ModuleLoader): Promise<EventSimulation> {
     const Patient_ = await load("patient", request.patient.model)
     const Sensor_ = await load("sensor", request.sensor.model)
+    const patient = <Patient>new Patient_(request.patient.parameters)
+    if (request.insulinSensitivity !== undefined && request.insulinSensitivity !== 1
+        && !scaleInsulinSensitivity(patient, request.insulinSensitivity)) {
+        throw new Error("This virtual person's model cannot show insulin working less well")
+    }
     return simulateEvents(request.events,
-        <Patient>new Patient_(request.patient.parameters),
+        patient,
         <Sensor>new Sensor_(request.sensor.parameters),
         request.options, undefined, request.withExercise)
 }

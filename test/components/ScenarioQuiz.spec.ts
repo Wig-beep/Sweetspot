@@ -54,4 +54,35 @@ describe("ScenarioQuiz", () => {
         expect(wrapper.find(".quiz-feedback").exists()).toBe(false)
         expect(wrapper.find("legend").text()).toBe("Another question?")
     })
+
+    describe("when the answers are from the course, not the simulation", () => {
+        const course: Quiz = {
+            question: "What should you do first?",
+            basis: "course",
+            answers: [
+                { text: "Wait", correct: false, feedback: "Not quite. Do not wait." },
+                { text: "Check ketones", correct: true, feedback: "Right. Check your ketones." },
+                { text: "Skip your insulin", correct: false, whatIf: "A change", feedback: "Not quite. Never stop." },
+            ],
+        }
+
+        it("says that the simulation cannot show it", () => {
+            const wrapper = mount(ScenarioQuiz, { props: { quiz: course } })
+            expect(wrapper.find(".quiz-basis").text())
+                .toBe("The simulation cannot show this. The answers are what courses teach.")
+            expect(mount(ScenarioQuiz, { props: { quiz } }).find(".quiz-basis").exists()).toBe(false)
+        })
+
+        it("shows the charts only for an answer that has a change", async () => {
+            const wrapper = mount(ScenarioQuiz, { props: { quiz: course } })
+            await wrapper.findAll("input[type=radio]")[1].setValue(true)
+            await wrapper.find("form").trigger("submit")
+            expect(wrapper.find(".quiz-feedback").text()).toContain("Right. Check your ketones.")
+            expect(wrapper.find(".quiz-feedback button").exists()).toBe(false)
+
+            await wrapper.findAll("input[type=radio]")[2].setValue(true)
+            await wrapper.find("form").trigger("submit")
+            expect(wrapper.find(".quiz-feedback button").text()).toBe("Show this change on the charts")
+        })
+    })
 })

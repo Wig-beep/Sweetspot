@@ -26,7 +26,7 @@ test('keyboard only: a scenario and a change, and every stop has a visible focus
     test.skip(browserName !== 'chromium' || isMobile, 'Tab reaches every control in Chromium')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/SweetSpot.html')
-    await expect(page.getByRole('radio')).toHaveCount(5)
+    await expect(page.getByRole('radio')).toHaveCount(7)
 
     // the first stop is the skip link
     await page.keyboard.press('Tab')

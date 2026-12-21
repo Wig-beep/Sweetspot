@@ -31,6 +31,7 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
 | H17 | A printed summary used outside the course | 2 | 1 | Controlled |
 | H18 | Impossible amounts give results that are not possible (e.g. negative glucose) | 3 | 1 | Controlled |
 | H19 | A very long period (e.g. a mistyped year) is simulated | 2 | 1 | Controlled |
+| H20 | The alcohol and illness scenarios are read as showing what is safe, when the simulation cannot show the main hazard | 4 | 2 | Controlled, educator review pending |
 
 ## Hazards
 
@@ -292,4 +293,23 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
   `test/common/SimulationRequest.test.ts` ("should refuse periods of more than 4 days"); e2e "entries that are
   too far apart, e.g. a mistyped year, are refused".
 - **Residual:** S Minor, L Very low → **R 1**.
+
+### H20: Alcohol and illness scenarios are read as showing what is safe
+
+- **Cause:** the simulation has no alcohol effect on the liver and no ketones. In the model, taking the full
+  usual dose for beer gives the best result, which is the opposite of the course advice (a delayed hypo up to 24
+  hours later). Illness is shown only as insulin working about 60% as well as usual, so larger doses look good.
+- **Harm:** a learner takes a full dose for alcohol, a correction after drinking, or larger doses than are safe
+  when well again, or thinks glucose in range means no need to check ketones. Severe: hypo or DKA.
+- **Initial:** S Major, L Medium → **R 4**.
+- **Controls:** no change in the alcohol scenario uses the full usual dose, and a test checks the doses stay at
+  half or less; the quizzes are marked as answered from the course (`basis: course`) and say so on screen, and
+  are not checked against the simulation; a highlighted "About this simulation" note says what is not shown (the
+  late hypo; ketones) and that the charts are not for deciding doses; no supplemental-dose numbers for severe
+  illness; key points say never to stop background insulin, not to correct after drinking, to check ketones, and
+  to return to usual doses when well; the sensitivity factor is described as an illustration.
+- **Evidence:** `test/common/TeachingScenarios.test.ts` ("scenarios the simulation cannot fully show");
+  `test/common/InsulinSensitivity.test.ts`; `test/components/ScenarioQuiz.spec.ts`; e2e "alcohol and illness".
+  Sources: the DAFNEplus workbooks (Week 3 alcohol; Week 4 ketones and illness). Issues #48 to #51.
+- **Residual:** S Major, L Low → **R 2** until educators confirm the wording and the 2018 content (#24).
 

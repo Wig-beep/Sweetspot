@@ -13,7 +13,7 @@ import {
     scenarioFromFile,
     scenarioToFile
 } from '../../common/ScenarioFiles.js'
-import { QuizAnswer, TeachingScenario } from '../../common/TeachingScenarios.js'
+import { Quiz, QuizAnswer, TeachingScenario } from '../../common/TeachingScenarios.js'
 import PatientEvent from '../../types/PatientEvent.js'
 import uniqueId from '../util/UniqueId.js'
 
@@ -66,6 +66,13 @@ export default defineComponent({
             story: "",
             keyPoints: "",
             modelNote: "",
+            /** kept from the scenario this one started from (not edited here) */
+            insulinSensitivity: undefined as number | undefined,
+            /**
+             * a quiz with answers from the course (Quiz.basis) does not match
+             * the original day and the changes, so it is carried over as it is
+             */
+            courseQuiz: undefined as Quiz | undefined,
             events: [] as PatientEvent[],
             whatIfs: [] as DraftWhatIf[],
             question: "",
@@ -110,6 +117,9 @@ export default defineComponent({
             this.story = s?.story ?? ""
             this.keyPoints = (s?.keyPoints ?? []).join("\n")
             this.modelNote = s?.modelNote ?? ""
+            this.insulinSensitivity = s?.insulinSensitivity
+            this.courseQuiz = s?.quiz?.basis === "course"
+                ? structuredClone(toRaw(s.quiz)) : undefined
             this.events = structuredClone(toRaw(this.originalEvents))
             this.whatIfs = (s?.whatIfs ?? []).map((w) => ({
                 key: nextKey++, label: w.label, description: w.description,
@@ -172,8 +182,11 @@ export default defineComponent({
                 })),
                 keyPoints: this.keyPoints.split("\n").map((p) => p.trim()).filter((p) => p),
                 ...(this.modelNote.trim() ? { modelNote: this.modelNote } : {}),
-                ...(this.question.trim() || answers.length
-                    ? { quiz: { question: this.question, answers } } : {}),
+                ...(this.courseQuiz ? { quiz: this.courseQuiz }
+                    : this.question.trim() || answers.length
+                        ? { quiz: { question: this.question, answers } } : {}),
+                ...(this.insulinSensitivity !== undefined
+                    ? { insulinSensitivity: this.insulinSensitivity } : {}),
             }
             try {
                 const file = JSON.parse(JSON.stringify(scenarioToFile(draft)))
@@ -285,7 +298,15 @@ export default defineComponent({
             <label :for="id + '-note'">Note on the simulation (optional)</label>
             <textarea :id="id + '-note'" v-model="modelNote" rows="2" :maxlength="limits.text"></textarea>
 
-            <fieldset class="educator-quiz">
+            <fieldset v-if="courseQuiz" class="educator-quiz">
+                <legend>Question for learners</legend>
+                <p>{{ courseQuiz.question }}</p>
+                <p class="ss-hint">
+                    The answers of this question are from the course, not the
+                    simulation. They are kept as they are.
+                </p>
+            </fieldset>
+            <fieldset v-else class="educator-quiz">
                 <legend>Question for learners (optional)</legend>
                 <label :for="id + '-question'">Question</label>
                 <input :id="id + '-question'" v-model="question" :maxlength="limits.text" />

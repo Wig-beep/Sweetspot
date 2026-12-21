@@ -51,6 +51,13 @@ export declare type QuizAnswer = {
 export declare type Quiz = {
     question: string
     answers: QuizAnswer[]
+    /**
+     * where the right answer comes from: "simulation" (the default) if it is
+     * the choice with the best result in the simulation, which a unit test
+     * checks; "course" if the simulation cannot show it (e.g. the effect of
+     * alcohol on the liver, ketones), so the answer is what courses teach
+     */
+    basis?: "simulation" | "course"
 }
 
 export declare type TeachingScenario = {
@@ -72,6 +79,11 @@ export declare type TeachingScenario = {
     quiz?: Quiz
     /** whether the scenario was written by an educator (opened from a file or link) */
     shared?: boolean
+    /**
+     * how well insulin works for the virtual person on this day, 1 being
+     * usual (e.g. 0.6 when unwell); see InsulinSensitivity
+     */
+    insulinSensitivity?: number
 }
 
 /** creates the events of a scenario on the given day */
@@ -405,6 +417,143 @@ const builders: ScenarioBuilder[] = [
                 "Do not take a correction dose of insulin after a hypo.",
                 "Having much more than you need can make your glucose high later. Think about why the hypo happened, so you can prevent the next one.",
             ],
+        }
+    },
+
+    (at) => {
+        // sources: W3 p47 to p55 (alcohol and health, DAFNE advice, reducing
+        // hypo risk, drinks with carbs, tips for drinking safely) and W3 p61
+        // to p62 (worked answers for Sarah and Peter: 1 pint needs no action;
+        // 3 pints, 6 CP: 1 to 2 units or half the usual ratio, reduce the
+        // next background insulin by 10 to 20%, no correction)
+        //
+        // The model has no alcohol effect. It shows only the first rise from
+        // the carbs in the beer (60g; the glucose before bed is what the model
+        // gives, about 13.8mmol/L, where the workbook says 13). A change with
+        // the full usual dose is left out on purpose: in the model it gives the
+        // best result, because the model cannot show the liver effect that
+        // makes it dangerous.
+        const logged = [
+            glucose(at(17, 15), 5.6),
+            carbs(at(17, 30), 60, 120),
+            glucose(at(22), 13.8),
+            glargine(at(22), 16),
+        ]
+        return {
+            id: "alcohol",
+            title: "Drinking alcohol",
+            goal: "How alcohol can cause a hypo hours later, and what to do before bed.",
+            story: "Peter has 3 pints of lager with friends after work, from 5:30pm to 7:30pm. That is 6 units of alcohol and about 60g of carbs (6 carb portions, or CP). He does not take any insulin for the beer. At 10pm, before bed, his glucose is 13.8mmol/L.",
+            events: logged,
+            whatIfs: [
+                {
+                    label: "1 to 2 units for the beer",
+                    description: "Peter takes 2 units of quick-acting insulin when he starts drinking, to slow the rise.",
+                    events: sortByTime([...logged, bolus(at(17, 30), 2)]),
+                },
+                {
+                    label: "Half the usual dose for the beer",
+                    description: "Peter counts the carbs in the beer and takes half his usual dose for them: 3 units.",
+                    events: sortByTime([...logged, bolus(at(17, 30), 3)]),
+                },
+            ],
+            quiz: {
+                question: "It is 10pm and Peter's glucose is 13.8mmol/L after 3 pints of lager. What should he do?",
+                basis: "course",
+                answers: [
+                    { text: "Take a correction dose, as he would on any other night", correct: false,
+                        feedback: "Not quite. Do not take a correction dose after drinking alcohol. Alcohol can cause a hypo in the night, even when your glucose is high at bedtime." },
+                    { text: "Do not take a correction dose. Check his glucose before bed and in the night, and think about taking 10 to 20% less background insulin", correct: true,
+                        feedback: "Right. Alcohol makes a hypo more likely, up to 24 hours later. After more than 2 drinks, courses suggest less background insulin, or extra carbs with less or no quick-acting insulin." },
+                    { text: "Skip his background insulin, because he has been drinking", correct: false,
+                        feedback: "Not quite. Never stop taking your background insulin. You may need a little less, but not none." },
+                ],
+            },
+            keyPoints: [
+                "Alcohol makes it harder for your liver to release glucose. A hypo is more likely, including a delayed hypo up to 24 hours later.",
+                "One pint of lager, which is 2 units of alcohol, needs no action. Your glucose may rise a little.",
+                "Beer, lager and cider have carbs, so your glucose can rise at first. After more than 2 drinks, some people take 1 to 2 units, or half the usual dose for the carbs. Keep checking.",
+                "After more than 2 drinks, take 10 to 20% less background insulin next time. Or eat extra carbs with less or no quick-acting insulin.",
+                "Do not take a correction dose after drinking alcohol. Check your glucose before bed and in the night. Never stop your background insulin.",
+                "Carry hypo treatment, and carry ID in case a hypo is mistaken for being drunk. Go out with someone who knows you have diabetes.",
+            ],
+            modelNote: "The simulation cannot show what alcohol does to your liver, so it cannot show a hypo hours later. It shows only the first rise from the carbs in the beer. In real life, your glucose can fall much lower, up to 24 hours later. Do not use these charts to decide how much insulin to take for alcohol.",
+        }
+    },
+
+    (at) => {
+        // sources: W4 p29 to p33 (ketones and being unwell, DKA, getting
+        // help, the ketone and illness guidelines, minor illness: corrections
+        // no more often than every 4 hours), W4 p35 (the illness setting of a
+        // bolus calculator adds 20% in the example), W4 p42 to p43 (when to get
+        // help, fluids), W4 p62 to p63 (worked answers for Rebecca and Matt:
+        // never stop background insulin, fluids, check ketones), W2 p62
+        //
+        // The virtual person is unwell all day: insulin works about 60% as
+        // well as usual (see InsulinSensitivity). There is no ketone model,
+        // so ketones and the supplemental doses for severe illness are not
+        // simulated; the quiz is answered from the course.
+        const logged = [
+            glucose(at(8), 5.6),
+            carbs(at(8), 60), bolus(at(8), 6),
+            carbs(at(12, 30), 60), bolus(at(12, 30), 6),
+            carbs(at(18), 60), bolus(at(18), 6),
+            glargine(at(22, 30), 16),
+        ]
+        const withoutBolus = (events: PatientEvent[]) =>
+            events.filter((e) => e.type !== "bolus")
+        const mealDoses = (units: number) => [
+            bolus(at(8), units), bolus(at(12, 30), units), bolus(at(18), units),
+        ]
+        const corrections = (a: number, b: number, c: number) => [
+            bolus(at(12, 30), a), bolus(at(18), b), bolus(at(22, 30), c),
+        ]
+        return {
+            id: "illness",
+            title: "Being unwell (minor illness)",
+            goal: "How being unwell changes your insulin needs, and why you check ketones first.",
+            story: "You wake up with a cold and aching muscles. Your glucose is 5.6mmol/L and your ketones are 0.4mmol/L, which is below 1.5. When you are unwell, insulin works less well. Today you take your usual dose at each meal, and no corrections.",
+            insulinSensitivity: 0.6,
+            events: logged,
+            whatIfs: [
+                {
+                    label: "20% more insulin at meals",
+                    description: "You use the illness setting on your bolus calculator, which adds 20%. You take 7 units instead of 6 at each meal.",
+                    events: sortByTime([...withoutBolus(logged), ...mealDoses(7)]),
+                },
+                {
+                    label: "Corrections before meals and bed",
+                    description: "You take your usual meal doses and a correction of 3 units before lunch and dinner, and 3 units at bedtime. They are more than 4 hours apart.",
+                    events: sortByTime([...logged, ...corrections(3, 3, 3)]),
+                },
+                {
+                    label: "20% more, with corrections",
+                    description: "You take 7 units at each meal. You also take 3 units before lunch and dinner, and 2 units at bedtime.",
+                    events: sortByTime([...withoutBolus(logged), ...mealDoses(7), ...corrections(3, 3, 2)]),
+                },
+            ],
+            quiz: {
+                question: "You wake up feeling unwell. Your glucose is 5.6mmol/L, which is in range. What should you do first?",
+                basis: "course",
+                answers: [
+                    { text: "Nothing yet, because your glucose is in range", correct: false,
+                        feedback: "Not quite. Ketones can start before your glucose is high. At the first sign of feeling unwell, follow your illness guidelines, even if your glucose is in range." },
+                    { text: "Check your blood ketones as well as your glucose, and follow your illness guidelines", correct: true,
+                        feedback: "Right. If your ketones are 1.5mmol/L or more, follow your severe illness guidelines. Get medical help if they do not fall within 6 hours, or if you vomit, breathe in an unusual way or have stomach pain." },
+                    { text: "Skip your background insulin until you can eat", correct: false,
+                        feedback: "Not quite. Never stop your background insulin. When you are unwell, you often need more insulin, not less." },
+                ],
+            },
+            keyPoints: [
+                "When you are unwell, your body often needs more insulin than usual. Without it, your body makes ketones.",
+                "At the first sign of feeling unwell, check your glucose and your blood ketones, even if your glucose is in range. Check again if you vomit, or if your glucose is often above 13mmol/L.",
+                "Never stop your background insulin. Keep taking it, even if you are not eating.",
+                "Insulin may work less well, so a correction may lower your glucose less than usual. Take corrections before meals and before bed, no more often than every 4 hours. Check again 2 hours later.",
+                "Drink at least half a cup of sugar-free fluids every hour. If you cannot eat, drink fluids with fast-acting carbs, like fruit juice.",
+                "If your ketones are 1.5mmol/L or more, follow your severe illness guidelines. Get medical help if they do not fall in 6 hours. Call an ambulance if you are not sure.",
+                "Do not keep taking extra insulin when you are well again. Ask your diabetes team how to go back to your usual doses.",
+            ],
+            modelNote: "The simulation shows insulin working about 60% as well as usual, so your usual doses leave your glucose high. It cannot show ketones, which need a blood test. When you are well again, insulin works as usual, and the larger doses shown here would be too much.",
         }
     },
 ]

@@ -41,6 +41,19 @@ describe("ScenarioFiles", () => {
         }
     })
 
+    it("should keep the insulin sensitivity and the basis of the quiz", () => {
+        const illness = scenarios.find((x) => x.id === "illness")!
+        const file = JSON.parse(JSON.stringify(scenarioToFile(illness)))
+        expect(file.insulinSensitivity).to.equal(0.6)
+        expect(file.quiz.basis).to.equal("course")
+        const opened = scenarioFromFile(file, openedOn, "shared")
+        expect(opened.insulinSensitivity).to.equal(0.6)
+        expect(opened.quiz!.basis).to.equal("course")
+        // scenarios without them have neither
+        expect(JSON.stringify(scenarioToFile(scenarios[0]))).not.to.contain("insulinSensitivity")
+        expect(scenarioToFile(scenarios[0]).quiz!.basis).to.be.undefined
+    })
+
     it("should hold times of day only, and no dates", () => {
         const json = JSON.stringify(scenarioToFile(scenarios[0]))
         expect(json).not.to.match(/\d{4}-\d{2}-\d{2}/)
@@ -104,6 +117,13 @@ describe("ScenarioFiles", () => {
                 "one of them right")
             rejects((f) => { f.quiz.answers[1].whatIf = "something else" },
                 "not in the scenario")
+        })
+
+        it("an insulin sensitivity that is not possible, or a basis that is not known", () => {
+            for (const bad of [0, 0.1, 2, -1, "0.6", null]) {
+                rejects((f) => { f.insulinSensitivity = bad }, "insulin sensitivity must be a number from 0.3 to 1.5")
+            }
+            rejects((f) => { f.quiz.basis = "magic" }, 'must be "simulation" or "course"')
         })
 
         it("two changes with the same name", () => {

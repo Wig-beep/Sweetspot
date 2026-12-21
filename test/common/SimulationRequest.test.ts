@@ -6,6 +6,7 @@
  */
 
 import { expect } from 'chai'
+import { scaleInsulinSensitivity } from '../../src/common/InsulinSensitivity.js'
 import { simulateEvents } from '../../src/common/SimulateEvents.js'
 import {
     ModuleLoader,
@@ -88,6 +89,44 @@ describe("SimulationRequest", () => {
         // the app sends { model: "Breton2008", parameters: {} }: defaults
         expect(new Breton2008().getParameterValues()).to.deep.equal({
             PACF: 0.7, alpha: 1, beta: 0, max: 1000, min: 0, resolution: 0, samplingTime: 5,
+        })
+    })
+
+    describe("insulin sensitivity", () => {
+        const request = (insulinSensitivity?: number): SimulationRequest => ({
+            events,
+            patient: moduleSpec("UvaPadova_T1DMS", new UvaPadova({})),
+            sensor: moduleSpec("IdealCGM", new IdealCGM({})),
+            options: {},
+            withExercise: false,
+            ...(insulinSensitivity !== undefined ? { insulinSensitivity } : {}),
+        })
+
+        it("should simulate the virtual person with insulin working less well", async () => {
+            const usual = await simulateRequest(request(), load)
+            const unwell = await simulateRequest(request(0.6), load)
+            const direct = new UvaPadova({})
+            scaleInsulinSensitivity(direct, 0.6)
+            const expected = simulateEvents(events, direct, new IdealCGM({})).results
+            expect(unwell.results.map((r) => r.y.Gp)).to.deep.equal(expected.map((r) => r.y.Gp))
+            // the same dose lowers glucose less
+            const lowest = (r: typeof usual) => Math.min(...r.results.map((x) => x.y.Gp))
+            expect(lowest(unwell)).to.be.greaterThan(lowest(usual))
+        })
+
+        it("should treat 1 and nothing alike, but give other values other keys", async () => {
+            const a = await simulateRequest(request(1), load)
+            const b = await simulateRequest(request(), load)
+            expect(a.results.map((r) => r.y.Gp)).to.deep.equal(b.results.map((r) => r.y.Gp))
+            expect(requestKey(request(0.6))).not.to.equal(requestKey(request()))
+        })
+
+        it("should refuse a model that cannot show it, instead of showing a usual person", async () => {
+            class Plain { getParameterValues() { return {} } setParameterValues() { } }
+            let error: Error | undefined
+            await simulateRequest(request(0.6), async (type) => type === "patient" ? <any>Plain : IdealCGM)
+                .catch((e) => { error = e })
+            expect(error?.message).to.match(/cannot show insulin working less well/)
         })
     })
 })

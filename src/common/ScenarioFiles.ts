@@ -5,6 +5,7 @@
  * See https://lt1.org for further information.
  */
 
+import { INSULIN_SENSITIVITY_RANGE } from './InsulinSensitivity.js'
 import { checkTimeSpan } from './PatientDataTimeSpan.js'
 import { checkEvent, LONG_ACTING_BRANDS, sortByTime } from './PatientEvents.js'
 import { Quiz, TeachingScenario, WhatIf } from './TeachingScenarios.js'
@@ -54,6 +55,8 @@ export declare type ScenarioFile = {
     keyPoints: string[]
     modelNote?: string
     quiz?: Quiz
+    /** how well insulin works for the virtual person, 1 being usual */
+    insulinSensitivity?: number
 }
 
 /** limits that keep shared scenarios readable and links short */
@@ -107,6 +110,8 @@ export function scenarioToFile(scenario: TeachingScenario): ScenarioFile {
         keyPoints: scenario.keyPoints,
         ...(scenario.modelNote ? { modelNote: scenario.modelNote } : {}),
         ...(scenario.quiz ? { quiz: scenario.quiz } : {}),
+        ...(scenario.insulinSensitivity !== undefined
+            ? { insulinSensitivity: scenario.insulinSensitivity } : {}),
     }
 }
 
@@ -201,6 +206,15 @@ export function scenarioFromFile(data: unknown, day: Date, id: string): Teaching
     if (file.quiz !== undefined) {
         scenario.quiz = readQuiz(file.quiz, labels, text, list)
     }
+    if (file.insulinSensitivity !== undefined) {
+        const factor = file.insulinSensitivity
+        if (typeof factor !== "number" || !isFinite(factor)
+            || factor < INSULIN_SENSITIVITY_RANGE.min || factor > INSULIN_SENSITIVITY_RANGE.max) {
+            throw new Error("The insulin sensitivity must be a number from "
+                + `${INSULIN_SENSITIVITY_RANGE.min} to ${INSULIN_SENSITIVITY_RANGE.max}`)
+        }
+        scenario.insulinSensitivity = factor
+    }
     return scenario
 }
 
@@ -262,7 +276,14 @@ function readQuiz(value: unknown, labels: string[],
     if (answers.length < 2 || answers.filter((a) => a.correct).length !== 1) {
         throw new Error("The question needs at least 2 answers, one of them right")
     }
-    return { question: text(quiz.question, "question")!, answers }
+    if (quiz.basis !== undefined && quiz.basis !== "simulation" && quiz.basis !== "course") {
+        throw new Error('The basis of the question must be "simulation" or "course"')
+    }
+    return {
+        question: text(quiz.question, "question")!,
+        answers,
+        ...(quiz.basis !== undefined ? { basis: quiz.basis } : {}),
+    }
 }
 
 /** encodes a scenario file for a link (base64url of its JSON) */

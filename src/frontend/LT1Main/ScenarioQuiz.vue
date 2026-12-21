@@ -45,6 +45,13 @@ export default defineComponent({
         },
     },
 
+    computed: {
+        /** whether the answers are from the course, not the simulation (see Quiz.basis) */
+        fromCourse(): boolean {
+            return this.quiz.basis === "course"
+        },
+    },
+
     methods: {
         check() {
             if (this.chosen === null) {
@@ -72,6 +79,9 @@ export default defineComponent({
         <fieldset :aria-describedby="error ? id + '-error' : undefined"
             :class="{ 'has-error': error }">
             <legend>{{ quiz.question }}</legend>
+            <p v-if="fromCourse" class="ss-hint quiz-basis">
+                The simulation cannot show this. The answers are what courses teach.
+            </p>
             <p v-if="error" class="quiz-error" :id="id + '-error'">
                 <span class="visually-hidden">Error:</span> {{ error }}
             </p>
@@ -86,7 +96,8 @@ export default defineComponent({
         <div v-if="checked" class="quiz-feedback" ref="feedback" tabindex="-1"
             :class="checked.correct ? 'is-right' : 'is-wrong'">
             <p>{{ checked.feedback }}</p>
-            <button type="button" @click="show">
+            <!-- a course answer without a change has nothing to show on the charts -->
+            <button v-if="!fromCourse || checked.whatIf" type="button" @click="show">
                 {{ checked.whatIf ? "Show this change on the charts" : "Show the original day" }}
             </button>
         </div>

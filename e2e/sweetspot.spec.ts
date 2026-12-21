@@ -15,7 +15,7 @@ const sampleMDI = fileURLToPath(
 /** opens the app and waits until it is ready */
 async function open(page: Page) {
     await page.goto('/SweetSpot.html')
-    await expect(page.getByRole('radio')).toHaveCount(5)
+    await expect(page.getByRole('radio')).toHaveCount(7)
 }
 
 /**
@@ -186,6 +186,66 @@ test.describe('quizzes', () => {
     })
 })
 
+test.describe('alcohol and illness', () => {
+
+    test('alcohol: the simulation says what it cannot show, and the quiz is from the course', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Drinking alcohol' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day:')
+
+        // the note comes before the changes, in a box
+        const note = page.locator('.model-note')
+        await expect(note).toContainText('About this simulation:')
+        await expect(note).toContainText('cannot show what alcohol does to your liver')
+        // only the changes for the first rise: none with the full usual dose
+        await tryChange(page, '1 to 2 units for the beer')
+        await expect(status).toContainText('With change (1 to 2 units for the beer)')
+        await tryChange(page, 'Half the usual dose for the beer')
+        await expect(status).toContainText('With change (Half the usual dose for the beer)')
+        await expect(page.getByRole('button', { name: /full|6 units/i })).toHaveCount(0)
+
+        const quiz = page.locator('.scenario-quiz')
+        await expect(quiz.locator('.quiz-basis')).toContainText('The simulation cannot show this')
+        await quiz.getByLabel(/^Take a correction dose/).check()
+        await quiz.getByRole('button', { name: 'Check my answer' }).click()
+        await expect(quiz.locator('.quiz-feedback')).toContainText('Do not take a correction dose after drinking alcohol')
+        // an answer from the course has no change to show on the charts
+        await expect(quiz.locator('.quiz-feedback button')).toHaveCount(0)
+    })
+
+    test('illness: insulin works less well, so the usual doses leave glucose high', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Being unwell (minor illness)' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day: 5% in range')
+        await expect(page.locator('.model-note')).toContainText('insulin working about 60% as well as usual')
+        await expect(page.locator('.model-note')).toContainText('cannot show ketones')
+
+        await tryChange(page, '20% more, with corrections')
+        await expect(status).toContainText('With change (20% more, with corrections): 50% in range, 0% below 3.9')
+
+        const quiz = page.locator('.scenario-quiz')
+        await quiz.getByLabel(/^Check your blood ketones/).check()
+        await quiz.getByRole('button', { name: 'Check my answer' }).click()
+        await expect(quiz.locator('.quiz-feedback')).toContainText(/^Right\./)
+    })
+
+    test('illness: a copy made by an educator keeps the person who is unwell', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Being unwell (minor illness)' }).check()
+        await page.getByRole('button', { name: 'Show tools for educators' }).click()
+        await page.getByRole('button', { name: 'For educators: make and share a scenario' }).click()
+        await page.getByRole('button', { name: 'Start from this day' }).click()
+        await page.getByLabel('Title').fill('Cold at work')
+        await page.getByRole('button', { name: 'Try it out' }).click()
+        await expect(page.getByRole('radio', { name: /Cold at work \(shared scenario\)/ })).toBeChecked()
+        // still the same day: glucose stays high with the usual doses
+        await expect(page.locator('p.visually-hidden[role=status]')).toContainText('Original day: 5% in range')
+        await expect(page.locator('.scenario-quiz .quiz-basis')).toBeVisible()
+    })
+})
+
 test.describe('educators', () => {
 
     /** writes a scenario from the hypo scenario, with a new title */
@@ -204,10 +264,10 @@ test.describe('educators', () => {
         const shared = page.getByRole('radio', { name: /Hypo after a long walk \(shared scenario\)/ })
         await expect(shared).toBeChecked()
         const choices = page.getByRole('group', { name: 'Practice scenario' }).getByRole('radio')
-        await expect(choices).toHaveCount(6)
+        await expect(choices).toHaveCount(8)
         // trying it out again replaces it rather than adding another
         await page.getByRole('button', { name: 'Try it out' }).click()
-        await expect(choices).toHaveCount(6)
+        await expect(choices).toHaveCount(8)
 
         await page.getByRole('button', { name: 'Copy a link' }).click()
         const link = await page.getByLabel('Link to the scenario').inputValue()
@@ -233,7 +293,7 @@ test.describe('educators', () => {
         await file.saveAs(path)
 
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(5)
+        await expect(page.getByRole('radio')).toHaveCount(7)
         await page.getByLabel('Upload a file').setInputFiles(path)
         await expect(page.getByRole('radio', { name: /Hypo after a long walk/ })).toBeChecked()
         await expect(page.getByRole('status')).toContainText('Original day:')
@@ -282,7 +342,7 @@ test.describe('first visit and phones', () => {
         await expect(link).toBeFocused()
 
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(5)
+        await expect(page.getByRole('radio')).toHaveCount(7)
         await expect(intro).toHaveCount(0)
         await link.click()
         await expect(intro).toBeVisible()
@@ -344,7 +404,7 @@ test.describe('offline app', () => {
         })
         await context.setOffline(true)
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(5)
+        await expect(page.getByRole('radio')).toHaveCount(7)
         await page.getByRole('radio', { name: 'Treating a hypo' }).check()
         await tryChange(page, 'Too much: 60g')
         await expect(page.getByRole('status')).toContainText('With change')
@@ -571,7 +631,7 @@ test.describe('layout and accessibility', () => {
         await expect(page.getByText(/does not collect, store or send any personal information/)).toBeVisible()
         expect(await accessibilityViolations(page)).toEqual([])
         await page.getByRole('link', { name: 'Back to SweetSpot' }).click()
-        await expect(page.getByRole('radio')).toHaveCount(5)
+        await expect(page.getByRole('radio')).toHaveCount(7)
     })
 
     test('lines can be shown and hidden with a keyboard, in both charts', async ({ page, isMobile }) => {

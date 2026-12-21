@@ -65,7 +65,7 @@ npm ci
 npm run serve
 ```
 * Open browser and visit [http://localhost:8080/SweetSpot.html](http://localhost:8080/SweetSpot.html).
-* Choose a teaching scenario (meal bolus timing, stacking corrections, high-fat meals, exercise, treating a hypo):
+* Choose a teaching scenario (meal bolus timing, stacking corrections, high-fat meals, exercise, treating a hypo, drinking alcohol, being unwell):
   each loads a simulated day of a virtual person on multiple daily injections, with what-ifs to try and key points.
   The scenarios are illustrations for learning, calibrated to the virtual patients, and should be reviewed by diabetes
   educators before use with learners (see [src/common/TeachingScenarios.ts](src/common/TeachingScenarios.ts)).

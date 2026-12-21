@@ -8,6 +8,7 @@
 import { expect } from 'chai'
 import { computeGlucoseMetrics, GlucoseMetrics } from '../../src/common/GlucoseMetrics.js'
 import { toMmolL } from '../../src/common/GlucoseUnits.js'
+import { scaleInsulinSensitivity } from '../../src/common/InsulinSensitivity.js'
 import { simulateEvents } from '../../src/common/SimulateEvents.js'
 import {
     getTeachingScenarios,
@@ -22,8 +23,13 @@ const scenarios = getTeachingScenarios(day)
 
 /** simulates events with the default patient, over the scenario's span */
 function simulate(scenario: TeachingScenario, events: PatientEvent[]) {
+    const patient = new VirtualPatientUvaPadova()
+    if (scenario.insulinSensitivity !== undefined) {
+        // as the app does: the whole day of the scenario is with this person
+        expect(scaleInsulinSensitivity(patient, scenario.insulinSensitivity)).to.be.true
+    }
     const { results, usedExerciseModel } = simulateEvents(events,
-        new VirtualPatientUvaPadova(), new IdealCGM(),
+        patient, new IdealCGM(),
         spanOf(scenario))
     return { metrics: computeGlucoseMetrics(results), usedExerciseModel }
 }
@@ -169,8 +175,8 @@ describe("TeachingScenarios", function () {
             }
         })
 
-        it("should have as right answer the choice with the most time in range", () => {
-            for (const s of scenarios) {
+        it("should have as right answer the choice with the most time in range, if the simulation can show it", () => {
+            for (const s of scenarios.filter((s) => s.quiz!.basis !== "course")) {
                 const tir = s.quiz!.answers.map((answer) => (answer.whatIf
                     ? whatIf(s, answer.whatIf)
                     : simulate(s, s.events).metrics).timeInRange)
@@ -178,6 +184,82 @@ describe("TeachingScenarios", function () {
                 expect(s.quiz!.answers[best].correct, `${s.id}: ${tir.map((t) => t.toFixed(0))}`)
                     .to.be.true
             }
+        })
+    })
+
+    describe("scenarios the simulation cannot fully show", () => {
+        const courseBased = scenarios.filter((s) => s.quiz?.basis === "course")
+
+        it("should be alcohol and illness, and say what the simulation cannot show", () => {
+            expect(courseBased.map((s) => s.id)).to.deep.equal(["alcohol", "illness"])
+            for (const s of courseBased) {
+                expect(s.modelNote, s.id).to.match(/cannot show/)
+            }
+        })
+
+        it("alcohol: the glucose before bed is what the model shows, and the beer raises it", () => {
+            const s = scenario("alcohol")
+            const reading = s.events.find((e) => e.type === "glucose" && e.time.getHours() === 22)!
+            const { results } = simulateEvents(s.events, new VirtualPatientUvaPadova(), new IdealCGM(), spanOf(s))
+            const at22 = results.reduce((b, r) => Math.abs(r.t.valueOf() - reading.time.valueOf())
+                < Math.abs(b.t.valueOf() - reading.time.valueOf()) ? r : b)
+            expect(toMmolL(at22.y.Gp)).to.be.within(reading.value - 0.3, reading.value + 0.3)
+            expect(simulate(s, s.events).metrics.maxGlucose).to.be.greaterThan(12)
+        })
+
+        it("alcohol: the changes lower the first rise, but never use the full usual dose", () => {
+            const s = scenario("alcohol")
+            const logged = simulate(s, s.events).metrics
+            for (const w of s.whatIfs) {
+                expect(simulate(s, w.events).metrics.maxGlucose, w.label)
+                    .to.be.lessThan(logged.maxGlucose)
+                // the model would show the full dose (6 units for 60g) as best:
+                // it cannot show the liver effect that makes it dangerous
+                const units = w.events.filter((e) => e.type === "bolus").reduce((n, e) => n + e.value, 0)
+                expect(units, w.label).to.be.at.most(3)
+            }
+        })
+
+        it("illness: insulin works less well, so the usual doses leave glucose high", () => {
+            const s = scenario("illness")
+            expect(s.insulinSensitivity).to.equal(0.6)
+            const logged = simulate(s, s.events).metrics
+            expect(logged.timeAboveRange).to.be.greaterThan(80)
+            expect(logged.maxGlucose).to.be.greaterThan(13)
+            // with usual insulin (the same day for a well person) it is in range
+            const well = simulateEvents(s.events, new VirtualPatientUvaPadova(), new IdealCGM(), spanOf(s))
+            expect(computeGlucoseMetrics(well.results).timeInRange).to.be.greaterThan(85)
+        })
+
+        it("illness: adjusting doses brings glucose down, without a hypo", () => {
+            const s = scenario("illness")
+            const logged = simulate(s, s.events).metrics
+            for (const w of s.whatIfs) {
+                const m = simulate(s, w.events).metrics
+                expect(m.timeInRange, w.label).to.be.greaterThan(logged.timeInRange + 15)
+                expect(m.minGlucose, w.label).to.be.greaterThan(4)
+            }
+            expect(whatIf(s, "20% more, with corrections").timeInRange)
+                .to.be.greaterThan(whatIf(s, "20% more insulin at meals").timeInRange)
+        })
+
+        it("illness: doses and corrections are at least 4 hours apart", () => {
+            const s = scenario("illness")
+            for (const events of [s.events, ...s.whatIfs.map((w) => w.events)]) {
+                const times = [...new Set(events.filter((e) => e.type === "bolus")
+                    .map((e) => e.time.valueOf()))].sort((a, b) => a - b)
+                for (let i = 1; i < times.length; i++) {
+                    expect((times[i] - times[i - 1]) / 3600e3).to.be.at.least(4)
+                }
+            }
+        })
+
+        it("illness: the doses of the 20% change are 20% more (rounded)", () => {
+            const s = scenario("illness")
+            const meal = (events: PatientEvent[]) => events.filter((e) => e.type === "bolus").map((e) => e.value)
+            expect(meal(s.events)).to.deep.equal([6, 6, 6])
+            expect(meal(s.whatIfs[0].events)).to.deep.equal([7, 7, 7])
+            expect(Math.round(6 * 1.2)).to.equal(7)
         })
     })
 
