@@ -7,6 +7,7 @@
 
 import { expect } from 'chai'
 import { computeGlucoseMetrics, GlucoseMetrics } from '../../src/common/GlucoseMetrics.js'
+import { sortByTime } from '../../src/common/PatientEvents.js'
 import { toMmolL } from '../../src/common/GlucoseUnits.js'
 import { scaleInsulinSensitivity } from '../../src/common/InsulinSensitivity.js'
 import { simulateEvents } from '../../src/common/SimulateEvents.js'
@@ -45,9 +46,14 @@ function spanOf(scenario: TeachingScenario) {
 }
 
 function whatIf(scenario: TeachingScenario, label: string): GlucoseMetrics {
+    return simulate(scenario, whatIfEvents(scenario, label)).metrics
+}
+
+/** events of the named change of a scenario */
+function whatIfEvents(scenario: TeachingScenario, label: string): PatientEvent[] {
     const w = scenario.whatIfs.find((w) => w.label === label)
     expect(w, label).to.not.be.undefined
-    return simulate(scenario, w!.events).metrics
+    return w!.events
 }
 
 function scenario(id: string): TeachingScenario {
@@ -158,6 +164,126 @@ describe("TeachingScenarios", function () {
         expect(whatIf(s, "Too much: 60g").maxGlucose)
             .to.be.greaterThan(repeated.maxGlucose + 1.5)
         expect(whatIf(s, "Right lunch dose").minGlucose).to.be.greaterThan(4)
+    })
+
+    it("missed background insulin: glucose drifts up, the usual dose keeps it in range", () => {
+        const s = scenario("missed-background")
+        const logged = simulate(s, s.events).metrics
+        expect(logged.timeAboveRange).to.be.greaterThan(50)
+        expect(logged.maxGlucose).to.be.greaterThan(14)
+        expect(logged.timeBelowRange).to.equal(0)
+        const usual = whatIf(s, "The usual background dose")
+        expect(usual.timeInRange).to.be.greaterThan(90)
+        // larger meal doses lower the peaks but leave the glucose high
+        const atMeals = whatIf(s, "More insulin at meals")
+        expect(atMeals.timeAboveRange).to.be.greaterThan(15)
+        expect(atMeals.timeInRange).to.be.lessThan(usual.timeInRange - 15)
+    })
+
+    it("missed background insulin: the day starts the evening before, without an injection that night", () => {
+        const s = scenario("missed-background")
+        const first = sortByTime(s.events)[0]
+        const injections = s.events.filter((e) => e.type === "longacting")
+        // the bedtime check the evening before opens the day
+        expect(first.type).to.equal("glucose")
+        expect(first.time.getHours()).to.equal(22)
+        expect(injections.length).to.equal(1)
+        expect(injections[0].time.valueOf() - first.time.valueOf()).to.equal(24 * 3600e3)
+        // the change that takes the dose has it that same evening
+        const usual = s.whatIfs.find((w) => w.label === "The usual background dose")!
+        expect(usual.events.filter((e) => e.type === "longacting").map((e) => e.value))
+            .to.deep.equal([16, 16])
+    })
+
+    it("missed background insulin: the morning reading is what the model shows", () => {
+        const s = scenario("missed-background")
+        const reading = s.events.find((e) =>
+            e.type === "glucose" && e.time.getHours() === 7)!
+        const { results } = simulateEvents(s.events, new VirtualPatientUvaPadova(), new IdealCGM(), spanOf(s))
+        const modelled = results.reduce((b, r) => Math.abs(r.t.valueOf() - reading.time.valueOf())
+            < Math.abs(b.t.valueOf() - reading.time.valueOf()) ? r : b)
+        expect(toMmolL(modelled.y.Gp)).to.be.within(reading.value - 0.3, reading.value + 0.3)
+        // only the day with the missed dose shows that reading
+        for (const w of s.whatIfs) {
+            expect(w.events.some((e) => e.type === "glucose" && e.time.getHours() === 7),
+                w.label).to.be.false
+        }
+    })
+
+    it("too much background insulin: a hypo when lunch is missed, less insulin prevents it", () => {
+        const s = scenario("too-much-background")
+        const logged = simulate(s, s.events).metrics
+        expect(logged.timeBelowRange).to.be.greaterThan(0)
+        expect(logged.minGlucose).to.be.lessThan(3.5)
+        expect(logged.timeAboveRange).to.equal(0)
+        const less = whatIf(s, "Less background insulin")
+        expect(less.timeBelowRange).to.equal(0)
+        expect(less.minGlucose).to.be.greaterThan(4)
+        // eating lunch hides it during the day, but the night still goes low
+        const withLunch = whatIf(s, "Lunch as usual")
+        expect(withLunch.minGlucose).to.be.lessThan(4)
+        expect(withLunch.timeInRange).to.be.lessThan(less.timeInRange)
+    })
+
+    it("too much background insulin: the same dose each night, 4 units less in the change", () => {
+        const s = scenario("too-much-background")
+        const doses = (events: PatientEvent[]) =>
+            events.filter((e) => e.type === "longacting").map((e) => e.value)
+        expect(doses(s.events)).to.deep.equal([20, 20])
+        expect(doses(whatIfEvents(s, "Less background insulin"))).to.deep.equal([16, 16])
+        expect(doses(whatIfEvents(s, "Lunch as usual"))).to.deep.equal([20, 20])
+        // the hypo and its treatment belong to the day it happens on
+        const hypoCarbs = (events: PatientEvent[]) => events.filter((e) =>
+            e.type === "carbs" && e.value === 15).length
+        expect(hypoCarbs(s.events)).to.equal(1)
+        for (const w of s.whatIfs) {
+            expect(hypoCarbs(w.events), w.label).to.equal(0)
+        }
+    })
+
+    it("too much background insulin: the afternoon reading is what the model shows", () => {
+        const s = scenario("too-much-background")
+        const reading = s.events.find((e) =>
+            e.type === "glucose" && e.time.getHours() === 16)!
+        const untreated = s.events.filter((e) =>
+            !(e.type === "carbs" && e.value === 15))
+        const { results } = simulateEvents(untreated, new VirtualPatientUvaPadova(), new IdealCGM(), spanOf(s))
+        const modelled = results.reduce((b, r) => Math.abs(r.t.valueOf() - reading.time.valueOf())
+            < Math.abs(b.t.valueOf() - reading.time.valueOf()) ? r : b)
+        expect(toMmolL(modelled.y.Gp)).to.be.within(reading.value - 0.3, reading.value + 0.3)
+    })
+
+    it("carb counting: counting low leaves glucose high, the right count does not", () => {
+        const s = scenario("carb-counting")
+        const logged = simulate(s, s.events).metrics
+        expect(logged.timeAboveRange).to.be.greaterThan(25)
+        expect(logged.timeBelowRange).to.equal(0)
+        const right = whatIf(s, "The right count: 8 units")
+        expect(right.timeInRange).to.be.greaterThan(logged.timeInRange + 25)
+        expect(right.timeBelowRange).to.equal(0)
+        // counting too high is a hypo, a correction later does not undo it
+        expect(whatIf(s, "Counted too high: 12 units").minGlucose).to.be.lessThan(2.5)
+        const correction = whatIf(s, "A correction with dinner")
+        expect(correction.timeAboveRange).to.be.greaterThan(25)
+        expect(correction.timeInRange).to.be.lessThan(right.timeInRange - 15)
+    })
+
+    it("carb counting: the same meals every time, only the lunch dose differs", () => {
+        const s = scenario("carb-counting")
+        const carbsOf = (events: PatientEvent[]) =>
+            events.filter((e) => e.type === "carbs").map((e) => e.value)
+        const lunchDose = (events: PatientEvent[]) => events
+            .filter((e) => e.type === "bolus" && e.time.getHours() === 13)
+            .reduce((sum, e) => sum + e.value, 0)
+        expect(carbsOf(s.events)).to.deep.equal([60, 80, 60])
+        for (const w of s.whatIfs) {
+            expect(carbsOf(w.events), w.label).to.deep.equal([60, 80, 60])
+        }
+        // the doses are the counted carbs at this person's 1 unit per 10 g
+        expect(lunchDose(s.events)).to.equal(4)
+        expect(lunchDose(whatIfEvents(s, "The right count: 8 units"))).to.equal(8)
+        expect(lunchDose(whatIfEvents(s, "Counted too high: 12 units"))).to.equal(12)
+        expect(lunchDose(whatIfEvents(s, "A correction with dinner"))).to.equal(4)
     })
 
     describe("quizzes", () => {

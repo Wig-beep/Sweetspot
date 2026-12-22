@@ -103,6 +103,46 @@ describe("LoggedDoses", () => {
             controller.reset(at(7, 0))
             expect(controller.getNextUpdateTime(at(9, 0))).to.deep.equal(at(22, 0))
         })
+
+        it("should not assume an injection inside the simulated period", () => {
+            // a day that starts at bedtime, with the injection of that night
+            // missing from the data: only the injections of earlier days are
+            // assumed, so the missing dose is missing here too
+            const plateau = 24 / ((26 + 23 - 3) / 2)
+            const nextNight = new Date(at(22, 0).valueOf() + 24 * 3600e3)
+            const morning = new Date(at(22, 0).valueOf() + 5 * 3600e3)
+
+            const missed = new LoggedDoses()
+            missed.setEvents([
+                { time: nextNight, type: "longacting", value: 24, insulin: "glargine" },
+            ])
+            missed.reset(at(22, 0))
+            missed.update(morning, {})
+            expect(missed.getOutput().iir).to.equal(0)
+
+            // the same day with the dose taken: it releases on its plateau
+            const taken = new LoggedDoses()
+            taken.setEvents([
+                { time: at(22, 0), type: "longacting", value: 24, insulin: "glargine" },
+                { time: nextNight, type: "longacting", value: 24, insulin: "glargine" },
+            ])
+            taken.reset(at(22, 0))
+            taken.update(morning, {})
+            expect(taken.getOutput().iir).to.be.closeTo(plateau, 1e-9)
+        })
+
+        it("should give the same insulin on a day that starts before the injection", () => {
+            // the usual case is unchanged: the assumed injections are all
+            // before the start of the day
+            const usual = new LoggedDoses()
+            usual.setEvents([
+                { time: at(22, 0), type: "longacting", value: 24, insulin: "glargine" },
+            ])
+            usual.reset(at(7, 0))
+            usual.update(at(7, 0), {})
+            const plateau = 24 / ((26 + 23 - 3) / 2)
+            expect(usual.getOutput().iir).to.be.closeTo(plateau, 1e-9)
+        })
     })
 
     describe("in Simulator", () => {

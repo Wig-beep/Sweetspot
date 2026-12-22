@@ -38,7 +38,9 @@ export const profile: ModuleProfile = {
  * Long-acting injections (MDI) are released over many hours and added to the
  * basal rate; the injections of the first day are assumed to have been taken
  * on the preceding days as well, so that the simulation starts with
- * long-acting insulin on board.
+ * long-acting insulin on board. Those assumed injections count only before
+ * the simulation starts: within the period shown, only logged injections act,
+ * so a dose that is missing from the data is missing from the simulation too.
  *
  * The insulin on board of the quick-acting doses given so far is reported
  * in the internals (IOB), as a bolus advisor would estimate it.
@@ -53,6 +55,8 @@ export default class LoggedDoses
     protected boluses: PatientEvent[] = []
     /** logged long-acting injections, sorted by time */
     protected injections: PatientEvent[] = []
+    /** long-acting injections assumed to have been taken on earlier days */
+    protected assumedInjections: PatientEvent[] = []
     /** logged and assumed earlier long-acting injections */
     protected activeInjections: PatientEvent[] = []
     /** time of previous update; boluses up to this time have been given */
@@ -91,8 +95,18 @@ export default class LoggedDoses
         this.basal = sorted.filter((event) => event.type === "basal")
         this.boluses = sorted.filter((event) => event.type === "bolus")
         this.injections = sorted.filter((event) => event.type === "longacting")
+        this.assumedInjections = assumedPriorInjections(this.injections)
+        this.setActiveInjections()
+    }
+
+    /**
+     * Collects the injections that act during the simulation: those logged,
+     * and those assumed on earlier days, which count only before the start.
+     */
+    protected setActiveInjections(): void {
         this.activeInjections = [
-            ...assumedPriorInjections(this.injections),
+            ...this.assumedInjections.filter(
+                (injection) => injection.time < this.tStart),
             ...this.injections,
         ]
     }
@@ -102,6 +116,7 @@ export default class LoggedDoses
         // boluses logged before the start of the simulation are not given
         this.tLast = new Date(t.valueOf() - 1)
         this.tStart = t
+        this.setActiveInjections()
     }
 
     update(t: Date, _s: TracedMeasurement, _a: AnnouncementList = {}) {

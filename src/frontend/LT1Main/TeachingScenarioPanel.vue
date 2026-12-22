@@ -22,6 +22,12 @@ const ICONS: Record<string, string> = {
     "hypo-treatment": "M4 7l6 6 4-4 6 8M20 11v6h-6",
     "alcohol": "M7 3h10l-1 7a4 4 0 0 1-8 0zM12 14v6M8 21h8",
     "illness": "M12 4a2 2 0 0 1 2 2v8a4 4 0 1 1-4 0V6a2 2 0 0 1 2-2zM12 10v6",
+    // a moon with a crossed-out injection: the dose missed at night
+    "missed-background": "M20 14a8 8 0 1 1-9-10 7 7 0 0 0 9 10zM5 5l14 14",
+    // a full syringe barrel: more background insulin than is needed
+    "too-much-background": "M3 12h4m0-3v6h8V9zM15 12h3M18 9l3 3-3 3",
+    // a plate with a question mark: how many carbs are on it
+    "carb-counting": "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM10 10a2 2 0 1 1 2 2v1M12 16h.01",
 }
 /** for scenarios from educators: a page */
 const DEFAULT_ICON = "M6 4h9l3 3v13H6zM9 10h6M9 14h6"

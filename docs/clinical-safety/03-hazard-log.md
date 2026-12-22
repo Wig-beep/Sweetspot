@@ -32,6 +32,7 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
 | H18 | Impossible amounts give results that are not possible (e.g. negative glucose) | 3 | 1 | Controlled |
 | H19 | A very long period (e.g. a mistyped year) is simulated | 2 | 1 | Controlled |
 | H20 | The alcohol and illness scenarios are read as showing what is safe, when the simulation cannot show the main hazard | 4 | 2 | Controlled, educator review pending |
+| H21 | A background insulin or carb counting scenario is read as a dose to copy | 4 | 2 | Controlled, educator review pending |
 
 ## Hazards
 
@@ -319,3 +320,27 @@ Version assessed: SweetSpot 0.1.0. Evidence paths are relative to the repository
   Sources: the DAFNEplus workbooks (Week 3 alcohol; Week 4 ketones and illness). Issues #48 to #51.
 - **Residual:** S Major, L Low → **R 2** until educators confirm the wording and the 2018 content (#24).
 
+### H21: A background insulin or carb counting scenario is read as a dose to copy
+
+- **Cause:** three scenarios show doses of a virtual person: a missed background dose, 20 units of background
+  insulin that are too many for that person, and 4, 8 or 12 units for the same plate of pasta. A learner may
+  read the amounts, or the chart of the missed dose, as advice for their own day. The simulation has no
+  ketones, so a day without background insulin looks like high glucose only, not like the illness it can
+  become. Taking a missed dose late shows a hypo in the model, which is one person's overlap, not a rule.
+- **Harm:** a learner copies a background dose or a carb-to-insulin ratio, treats a missed dose as a minor
+  matter and does not check ketones, or takes a late dose without advice. Severe: hypo or DKA.
+- **Initial:** S Major, L Medium → **R 4**.
+- **Controls:** "About this simulation" notes say that the 20 units are too many for this virtual person and
+  may be right for someone else, and that the chart cannot show ketones or how unwell a missed dose can make
+  you; key points say never to stop background insulin, to check ketones, to ask the diabetes team about a
+  missed or late dose, to look for a pattern over several days, and to change a background dose only with the
+  team; the carb counting scenario points to weighing food and to the carb lists of the course, and says to
+  check the count before changing a dose; the changes keep the same meals, so only the counted carbs differ;
+  no scenario names a correction factor or a carb ratio as a rule; the standing warning that SweetSpot cannot
+  say what dose to take is shown with every scenario.
+- **Evidence:** `test/common/TeachingScenarios.test.ts` ("missed background insulin", "too much background
+  insulin", "carb counting"); `test/core/LoggedDoses.test.ts` ("should not assume an injection inside the
+  simulated period"); e2e "background insulin and carb counting".
+  Sources: the DAFNEplus workbooks (Week 1 background insulin and counting carbs; Week 3 patterns; Week 4
+  ketones). Issues #74 to #76.
+- **Residual:** S Major, L Low → **R 2** until educators confirm the wording and the amounts (#24).

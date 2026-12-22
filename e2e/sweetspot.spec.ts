@@ -13,9 +13,12 @@ const sampleMDI = fileURLToPath(
     new URL('../examples/PatientData/SampleDayMDI.csv', import.meta.url))
 
 /** opens the app and waits until it is ready */
+/** number of practice scenarios built into SweetSpot */
+const SCENARIOS = 10
+
 async function open(page: Page) {
     await page.goto('/SweetSpot.html')
-    await expect(page.getByRole('radio')).toHaveCount(7)
+    await expect(page.getByRole('radio')).toHaveCount(SCENARIOS)
 }
 
 /**
@@ -521,7 +524,7 @@ test.describe('marks on the insulin and food chart', () => {
     test('are at their time, whole and not on each other, in every scenario', async ({ page }) => {
         await open(page)
         const names = await page.locator('.scenario-option .scenario-text > :first-child').allTextContents()
-        expect(names.length).toBe(7)
+        expect(names.length).toBe(SCENARIOS)
         for (const name of names) {
             await page.getByRole('radio', { name: name.trim() }).check()
             await expect(page.getByRole('status')).toContainText('Original day:')
@@ -708,6 +711,65 @@ test.describe('alcohol and illness', () => {
     })
 })
 
+test.describe('background insulin and carb counting', () => {
+
+    test('a missed background dose: the day starts the night before and glucose drifts up', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'A missed background insulin dose' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day: 34% in range')
+        // the period shown starts at the bedtime check of the evening before
+        await expect(page.locator('.ss-hint').filter({ hasText: 'Showing' }))
+            .toContainText(/Showing 10pm on \w+ \d+ \w+ to 4am/)
+        await expect(page.locator('.model-note')).toContainText('cannot show ketones')
+
+        // the injection missing from the timeline is missing from the chart
+        const day = await drawnMarks(page)
+        expect(day.marks.filter((mark) => mark.kind === 'longacting').length).toBe(1)
+        await tryChange(page, 'The usual background dose')
+        await expect(status).toContainText('With change (The usual background dose): 97% in range')
+        const changed = await drawnMarks(page)
+        expect(changed.marks.filter((mark) => mark.kind === 'longacting').length).toBe(3)
+        checkMarks(changed, 'the usual background dose')
+
+        const quiz = page.locator('.scenario-quiz')
+        await quiz.getByLabel(/^Your usual background dose/).check()
+        await quiz.getByRole('button', { name: 'Check my answer' }).click()
+        await expect(quiz.locator('.quiz-feedback')).toContainText(/^Right\./)
+    })
+
+    test('too much background insulin: a hypo when lunch is missed', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Too much background insulin' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day: 94% in range, 6% below 3.9')
+        await expect(page.locator('.model-note')).toContainText('too many for this virtual person')
+        await tryChange(page, 'Less background insulin')
+        await expect(status).toContainText('With change (Less background insulin): 100% in range, 0% below 3.9')
+        // eating lunch instead leaves the night low
+        await tryChange(page, 'Lunch as usual')
+        await expect(status).toContainText('With change (Lunch as usual): 98% in range, 2% below 3.9')
+    })
+
+    test('misjudging the carbs: counting low leaves glucose high all afternoon', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'Misjudging the carbs in a meal' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day: 61% in range')
+        await tryChange(page, 'The right count: 8 units')
+        await expect(status).toContainText('With change (The right count: 8 units): 93% in range')
+        // the same meal every time, only the dose differs
+        const marks = (await drawnMarks(page)).marks
+        expect(marks.filter((mark) => mark.kind === 'carbs' && mark.amount === 80).length).toBe(2)
+        await tryChange(page, 'Counted too high: 12 units')
+        await expect(status).toContainText('below 3.9')
+        const quiz = page.locator('.scenario-quiz')
+        await quiz.getByLabel(/^12 units/).check()
+        await quiz.getByRole('button', { name: 'Check my answer' }).click()
+        await expect(quiz.locator('.quiz-feedback')).toContainText('serious hypo')
+    })
+})
+
 test.describe('educators', () => {
 
     /** writes a scenario from the hypo scenario, with a new title */
@@ -726,10 +788,10 @@ test.describe('educators', () => {
         const shared = page.getByRole('radio', { name: /Hypo after a long walk \(shared scenario\)/ })
         await expect(shared).toBeChecked()
         const choices = page.getByRole('group', { name: 'Practice scenario' }).getByRole('radio')
-        await expect(choices).toHaveCount(8)
+        await expect(choices).toHaveCount(SCENARIOS + 1)
         // trying it out again replaces it rather than adding another
         await page.getByRole('button', { name: 'Try it out' }).click()
-        await expect(choices).toHaveCount(8)
+        await expect(choices).toHaveCount(SCENARIOS + 1)
 
         await page.getByRole('button', { name: 'Copy a link' }).click()
         const link = await page.getByLabel('Link to the scenario').inputValue()
@@ -755,7 +817,7 @@ test.describe('educators', () => {
         await file.saveAs(path)
 
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(7)
+        await expect(page.getByRole('radio')).toHaveCount(SCENARIOS)
         await page.getByLabel('Upload a file').setInputFiles(path)
         await expect(page.getByRole('radio', { name: /Hypo after a long walk/ })).toBeChecked()
         await expect(page.getByRole('status')).toContainText('Original day:')
@@ -804,7 +866,7 @@ test.describe('first visit and phones', () => {
         await expect(link).toBeFocused()
 
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(7)
+        await expect(page.getByRole('radio')).toHaveCount(SCENARIOS)
         await expect(intro).toHaveCount(0)
         await link.click()
         await expect(intro).toBeVisible()
@@ -866,7 +928,7 @@ test.describe('offline app', () => {
         })
         await context.setOffline(true)
         await page.reload()
-        await expect(page.getByRole('radio')).toHaveCount(7)
+        await expect(page.getByRole('radio')).toHaveCount(SCENARIOS)
         await page.getByRole('radio', { name: 'Treating a hypo' }).check()
         await tryChange(page, 'Too much: 60g')
         await expect(page.getByRole('status')).toContainText('With change')
@@ -1093,7 +1155,7 @@ test.describe('layout and accessibility', () => {
         await expect(page.getByText(/does not collect, store or send any personal information/)).toBeVisible()
         expect(await accessibilityViolations(page)).toEqual([])
         await page.getByRole('link', { name: 'Back to SweetSpot' }).click()
-        await expect(page.getByRole('radio')).toHaveCount(7)
+        await expect(page.getByRole('radio')).toHaveCount(SCENARIOS)
     })
 
     test('lines can be shown and hidden with a keyboard, in both charts', async ({ page, isMobile }) => {

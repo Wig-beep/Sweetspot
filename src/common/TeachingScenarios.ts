@@ -122,6 +122,10 @@ function replace(events: PatientEvent[], match: (e: PatientEvent) => boolean,
 const isBolusAt = (time: Date) => (e: PatientEvent) =>
     e.type === "bolus" && e.time.valueOf() === time.valueOf()
 
+/** the same time of day, 24 hours earlier */
+const theNightBefore = (time: Date): Date =>
+    new Date(time.valueOf() - 24 * 3600e3)
+
 const builders: ScenarioBuilder[] = [
 
     (at) => {
@@ -564,6 +568,195 @@ const builders: ScenarioBuilder[] = [
                 "Do not keep taking extra insulin when you are well again. Ask your diabetes team how to go back to your usual doses.",
             ],
             modelNote: "Your usual doses leave your glucose high. The simulation cannot show ketones, which need a blood test. When you are well again, insulin works as usual, and the larger doses shown here would be too much.",
+        }
+    },
+
+    (at) => {
+        // sources: W1 p13 and p15 (background insulin acts between meals and
+        // overnight; mealtime insulin covers the carbs), W4 p29 to p33 (never
+        // stop background insulin, ketones when insulin is missing), W4 p42
+        // (when to get help)
+        //
+        // The day starts with the bedtime check the evening before, so that
+        // the missing injection is part of the day the learner can see. The
+        // simulation assumes earlier injections only before the day starts,
+        // so the dose missing from the timeline is missing from the chart.
+        const night = theNightBefore(at(22))
+        const meals = [
+            carbs(at(8), 60), bolus(at(8), 6),
+            carbs(at(12, 30), 60), bolus(at(12, 30), 6),
+            carbs(at(18), 60), bolus(at(18), 6),
+            glargine(at(22), 16),
+        ]
+        const logged = [
+            glucose(night, 5.6),
+            glucose(at(7, 30), 9.5),
+            ...meals,
+        ]
+        // the morning reading is the one of the missed dose, not of a change
+        const withoutMorningReading = [glucose(night, 5.6), ...meals]
+        return {
+            id: "missed-background",
+            title: "A missed background insulin dose",
+            goal: "Why you need background insulin between meals and at night. Mealtime insulin cannot do that job.",
+            story: "You go to bed at 10pm with a glucose of 5.6mmol/L. You forget your background insulin. The next day you eat as usual and take your usual 6 units at each meal. At 7:30am your glucose is already 9.5mmol/L.",
+            events: logged,
+            whatIfs: [
+                {
+                    label: "The usual background dose",
+                    description: "You take your usual 16 units of background insulin at 10pm, before bed.",
+                    events: sortByTime([...withoutMorningReading, glargine(night, 16)]),
+                },
+                {
+                    label: "Taken late, the next morning",
+                    description: "You notice at 7:30am and take the 16 units then, with the next dose at the usual time.",
+                    events: sortByTime([...withoutMorningReading, glargine(at(7, 30), 16)]),
+                },
+                {
+                    label: "More insulin at meals",
+                    description: "You take 9 units instead of 6 at each meal, to bring your glucose down.",
+                    events: sortByTime([
+                        ...withoutMorningReading.filter((e) => e.type !== "bolus"),
+                        bolus(at(8), 9), bolus(at(12, 30), 9), bolus(at(18), 9),
+                    ]),
+                },
+            ],
+            quiz: {
+                question: "Your background insulin was missed last night. What keeps your glucose in range the next day?",
+                answers: [
+                    { text: "Your usual background dose, taken at bedtime", correct: true, whatIf: "The usual background dose",
+                        feedback: "Right. With the background dose your glucose stays in range nearly all day, with the same insulin at meals." },
+                    { text: "Larger doses at each meal instead", correct: false, whatIf: "More insulin at meals",
+                        feedback: "Not quite. The peaks after meals are lower, but your glucose still runs high between them. Mealtime insulin only works for a few hours." },
+                    { text: "Nothing different, because your mealtime doses are right", correct: false,
+                        feedback: "Not quite. Your glucose climbs overnight and stays above 10mmol/L for most of the day, even though every meal dose matches the carbs." },
+                ],
+            },
+            keyPoints: [
+                "Background insulin works slowly, all day and all night. It holds your glucose steady between meals and while you sleep.",
+                "Mealtime insulin cannot do that job. It works for a few hours, around the carbs you eat.",
+                "Without background insulin your glucose climbs, even when every mealtime dose matches the carbs.",
+                "Never stop your background insulin, even if you are not eating.",
+                "Without background insulin your body can make ketones. Check your ketones if your glucose stays high, or if you feel unwell.",
+                "If you miss a dose, or take it late, ask your diabetes team what to do. Two doses close together can overlap and cause a hypo.",
+            ],
+            modelNote: "The day starts with the bedtime check the evening before, so you can see the missing injection in the timeline. The simulation cannot show ketones, which need a blood test. A missed background dose can make you very unwell, and the chart cannot show that.",
+        }
+    },
+
+    (at) => {
+        // sources: W1 p13 and p15 (background insulin holds the glucose
+        // steady when you are not eating), W3 p21 to p24 (patterns over
+        // several days before changing a dose), W4 p21 (hypo treatment),
+        // W2 p62 (changes to background doses with the team)
+        //
+        // The day starts with the bedtime injection, so that the dose acting
+        // through the day is in the timeline. 20 units is too many for this
+        // virtual person; the fall shows when lunch is missed.
+        const night = theNightBefore(at(22))
+        const day = (units: number, middle: PatientEvent[]) => sortByTime([
+            glucose(night, 5.6), glargine(night, units),
+            carbs(at(8), 60), bolus(at(8), 6),
+            ...middle,
+            carbs(at(18), 60), bolus(at(18), 6),
+            glargine(at(22), units),
+        ])
+        const hypo = [glucose(at(16), 3), carbs(at(16), 15, 5)]
+        const lunch = [carbs(at(13), 60), bolus(at(13), 6)]
+        return {
+            id: "too-much-background",
+            title: "Too much background insulin",
+            goal: "How too much background insulin shows up when a meal is late or missed.",
+            story: "You take 20 units of background insulin before bed. Your mealtime doses match your carbs. The next day you are busy and skip lunch. At 4pm you feel shaky. Your glucose is 3.0mmol/L, so you have 15g of fast-acting carbs.",
+            events: day(20, hypo),
+            whatIfs: [
+                {
+                    label: "Less background insulin",
+                    description: "You take 16 units of background insulin instead of 20. You still skip lunch.",
+                    events: day(16, []),
+                },
+                {
+                    label: "Lunch as usual",
+                    description: "You take the same 20 units, and you have your usual lunch of 60g with 6 units.",
+                    events: day(20, lunch),
+                },
+            ],
+            quiz: {
+                question: "You skipped lunch and had a hypo in the afternoon. Your meal doses match your carbs. What does this suggest?",
+                answers: [
+                    { text: "Your background dose is larger than you need", correct: true, whatIf: "Less background insulin",
+                        feedback: "Right. With 4 units less background insulin your glucose stays in range all day, even with no lunch." },
+                    { text: "You need to eat lunch every day to cover your background insulin", correct: false, whatIf: "Lunch as usual",
+                        feedback: "Not quite. Lunch hides the problem during the day, but your glucose still falls below 4mmol/L in the night." },
+                    { text: "Your breakfast dose was too large", correct: false,
+                        feedback: "Not quite. Breakfast was over 7 hours before the hypo, so that insulin had finished working. The fall came from the background insulin." },
+                ],
+            },
+            keyPoints: [
+                "Background insulin should hold your glucose steady when you are not eating.",
+                "If your glucose falls when a meal is late or missed, your background dose may be too large.",
+                "Eating to cover too much background insulin is not a fix. The hypo comes back on a day when you cannot eat.",
+                "Treat a hypo with 15g of fast-acting carbs. Check again after 15 minutes.",
+                "Look for a pattern over several days before you change anything. One day is not a pattern.",
+                "Only change a background dose with your diabetes team.",
+            ],
+            modelNote: "Everyone needs a different amount of background insulin. The 20 units here are too many for this virtual person. The same dose may be right for someone else, so this is not a guide to your own dose.",
+        }
+    },
+
+    (at) => {
+        // sources: W1 p25 to p33 (counting carbs, carb portions, weighing
+        // food and using carb lists), W3 p21 to p24 (look for a pattern
+        // before changing a dose), W2 p62 (corrections before meals)
+        const logged = [
+            glucose(at(7, 30), 5.6),
+            carbs(at(8), 60), bolus(at(8), 6),
+            carbs(at(13), 80), bolus(at(13), 4),
+            carbs(at(18), 60), bolus(at(18), 6),
+            glargine(at(22), 16),
+        ]
+        return {
+            id: "carb-counting",
+            title: "Misjudging the carbs in a meal",
+            goal: "How the carbs you count change your dose, and what a wrong count looks like on the chart.",
+            story: "You have a big plate of pasta for lunch. You count it as 40g of carbs (4 carb portions, or CP) and take 4 units. The plate really holds 80g (8 CP). Your other meals are counted correctly.",
+            events: logged,
+            whatIfs: [
+                {
+                    label: "The right count: 8 units",
+                    description: "You count the pasta as 80g and take 8 units.",
+                    events: replace(logged, isBolusAt(at(13)), bolus(at(13), 8)),
+                },
+                {
+                    label: "Counted too high: 12 units",
+                    description: "You count the pasta as 120g and take 12 units.",
+                    events: replace(logged, isBolusAt(at(13)), bolus(at(13), 12)),
+                },
+                {
+                    label: "A correction with dinner",
+                    description: "You take the 4 units at lunch, and add 3 units to your dinner dose to bring your glucose down.",
+                    events: sortByTime([...logged, bolus(at(18), 3)]),
+                },
+            ],
+            quiz: {
+                question: "The pasta really holds 80g of carbs. Which dose keeps your glucose in range in the afternoon?",
+                answers: [
+                    { text: "8 units, matching the 80g you really ate", correct: true, whatIf: "The right count: 8 units",
+                        feedback: "Right. The dose matches the carbs, so your glucose comes back into range within a few hours of lunch." },
+                    { text: "4 units at lunch, and 3 more with your dinner", correct: false, whatIf: "A correction with dinner",
+                        feedback: "Not quite. Your glucose stays near 13mmol/L all afternoon. The correction helps in the evening, but it cannot undo the count." },
+                    { text: "12 units, in case the plate is bigger than it looks", correct: false, whatIf: "Counted too high: 12 units",
+                        feedback: "Not quite. Four units more than you need brings your glucose below 2mmol/L late in the evening. That is a serious hypo." },
+                ],
+            },
+            keyPoints: [
+                "Your dose follows the carbs you count, so the count matters as much as the dose.",
+                "Counting too low leaves your glucose high for hours after the meal.",
+                "Counting too high can cause a hypo, hours after the meal.",
+                "A correction with your next meal brings your glucose down slowly. It does not undo a wrong count.",
+                "Weigh or measure the foods you eat often, and use the carb lists from your course.",
+                "If your glucose is often high after the same meal, check the carb count before you change your dose.",
+            ],
         }
     },
 ]
