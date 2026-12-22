@@ -131,6 +131,31 @@ describe("LoggedDoses", () => {
             expect(taken.getOutput().iir).to.be.closeTo(plateau, 1e-9)
         })
 
+        it("should take the earlier days from the original day when a change is replayed", () => {
+            // the change adds an injection in the morning: it is not assumed on
+            // the days before, which stay those of the original day
+            const plateau = 24 / ((26 + 23 - 3) / 2)
+            const original: PatientEvent[] = [
+                { time: at(22, 0), type: "longacting", value: 24, insulin: "glargine" },
+            ]
+            const change: PatientEvent[] = [
+                { time: at(10, 0), type: "longacting", value: 24, insulin: "glargine" },
+                ...original,
+            ]
+            const replayed = new LoggedDoses()
+            replayed.setEvents(change, original)
+            replayed.reset(at(7, 0))
+            replayed.update(at(9, 0), {})
+            expect(replayed.getOutput().iir).to.be.closeTo(plateau, 1e-9)
+            // without the original day, the morning injection is assumed on
+            // the day before as well, and acts already
+            const alone = new LoggedDoses()
+            alone.setEvents(change)
+            alone.reset(at(7, 0))
+            alone.update(at(9, 0), {})
+            expect(alone.getOutput().iir).to.be.closeTo(2 * plateau, 1e-9)
+        })
+
         it("should give the same insulin on a day that starts before the injection", () => {
             // the usual case is unchanged: the assumed injections are all
             // before the start of the day

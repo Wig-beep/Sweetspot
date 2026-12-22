@@ -51,6 +51,34 @@ describe("SimulationRequest", () => {
         expect(results.at(-1)!.log?.IOB).to.be.a("number")
     })
 
+    it("should take the days before a change from the original day", async () => {
+        const patient = new UvaPadova({})
+        const sensor = new IdealCGM({})
+        const original: PatientEvent[] = [
+            { time: at(8), type: "glucose", value: 5.6 },
+            { time: at(22), type: "longacting", value: 16, insulin: "glargine" },
+        ]
+        // a second injection in the morning: without the original day it
+        // would be assumed on the day before too, and act from the start
+        const change: PatientEvent[] = [...original,
+            { time: at(9), type: "longacting", value: 16, insulin: "glargine" }]
+        const request: SimulationRequest = {
+            events: change,
+            patient: moduleSpec("UvaPadova_T1DMS", patient),
+            sensor: moduleSpec("IdealCGM", sensor),
+            options: {},
+            withExercise: false,
+            history: original,
+        }
+        const first = async (r: SimulationRequest) =>
+            (await simulateRequest(r, load)).results[0].c.iir
+        const rate = 16 / ((26 + 23 - 3) / 2)
+        expect(await first(request)).to.be.closeTo(rate, 1e-9)
+        expect(await first({ ...request, history: undefined })).to.be.closeTo(2 * rate, 1e-9)
+        // a change and its original day are different requests
+        expect(requestKey(request)).to.not.equal(requestKey({ ...request, history: undefined }))
+    })
+
     it("should give different keys for different virtual people", () => {
         const request = (BW: number): SimulationRequest => {
             const patient = new UvaPadova({})

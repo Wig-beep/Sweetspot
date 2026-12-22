@@ -41,6 +41,8 @@ export const profile: ModuleProfile = {
  * long-acting insulin on board. Those assumed injections count only before
  * the simulation starts: within the period shown, only logged injections act,
  * so a dose that is missing from the data is missing from the simulation too.
+ * When a changed day is replayed, the earlier days are those of the original
+ * day (see setEvents): a change to the day does not change the days before.
  *
  * The insulin on board of the quick-acting doses given so far is reported
  * in the internals (IOB), as a bolus advisor would estimate it.
@@ -88,14 +90,19 @@ export default class LoggedDoses
      * Sets the logged doses to be replayed.
      * @param {PatientEvent[]} events - logged events; only basal, bolus and
      *      long-acting events are used
+     * @param {PatientEvent[]} history - the day whose long-acting injections
+     *      are assumed on the preceding days: the original day, if the events
+     *      are a change to it (by default the events themselves)
      */
-    setEvents(events: PatientEvent[]): void {
+    setEvents(events: PatientEvent[], history: PatientEvent[] = events): void {
         const sorted = [...events].sort(
             (a, b) => a.time.valueOf() - b.time.valueOf())
         this.basal = sorted.filter((event) => event.type === "basal")
         this.boluses = sorted.filter((event) => event.type === "bolus")
         this.injections = sorted.filter((event) => event.type === "longacting")
-        this.assumedInjections = assumedPriorInjections(this.injections)
+        this.assumedInjections = assumedPriorInjections(history
+            .filter((event) => event.type === "longacting")
+            .sort((a, b) => a.time.valueOf() - b.time.valueOf()))
         this.setActiveInjections()
     }
 

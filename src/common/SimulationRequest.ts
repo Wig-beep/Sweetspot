@@ -41,6 +41,11 @@ export declare type SimulationRequest = {
      * scenario of illness sets less); see InsulinSensitivity
      */
     insulinSensitivity?: number
+    /**
+     * the original day, if the events are a change to it: the background
+     * insulin of the days before is that of the original day
+     */
+    history?: PatientEvent[]
 }
 
 /** loads the class of a module by its type and model id */
@@ -72,7 +77,7 @@ export async function simulateRequest(request: SimulationRequest,
     const simulation = simulateEvents(request.events,
         patient,
         <Sensor>new Sensor_(request.sensor.parameters),
-        request.options, undefined, request.withExercise)
+        request.options, undefined, request.withExercise, request.history)
     if (changed && simulation.usedExerciseModel) {
         // never show the exercise model's person as the one who is unwell
         throw new Error(EXERCISE_NOT_SHOWN)

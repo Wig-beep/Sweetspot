@@ -46,6 +46,9 @@ export declare type EventSimulation = {
  * @param {boolean} withExercise - simulate as for a day with exercise, even
  *      if these events have none; use it when comparing days so that all
  *      of them are simulated with the same virtual person and steps
+ * @param {PatientEvent[]} history - the original day, if the events are a
+ *      change to it: the background insulin of the days before is that of
+ *      the original day (see LoggedDoses)
  */
 export function simulateEvents(
     events: PatientEvent[],
@@ -54,6 +57,7 @@ export function simulateEvents(
     options: Partial<SimulatorOptions> = {},
     simulator = new Simulator(),
     withExercise = hasExercise(events),
+    history: PatientEvent[] = events,
 ): EventSimulation {
     const exercises = getExercisesFromEvents(events)
     const usedExerciseModel = withExercise &&
@@ -61,7 +65,7 @@ export function simulateEvents(
     simulator.setPatient(usedExerciseModel ? new Deichmann2021() : patient)
 
     const controller = new LoggedDoses()
-    controller.setEvents(events)
+    controller.setEvents(events, history)
     simulator.setController(controller)
     simulator.setMeals(getMealsFromEvents(events))
     simulator.setExerciseUnits(exercises)

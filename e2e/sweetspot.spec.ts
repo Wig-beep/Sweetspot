@@ -731,6 +731,8 @@ test.describe('background insulin and carb counting', () => {
         const changed = await drawnMarks(page)
         expect(changed.marks.filter((mark) => mark.kind === 'longacting').length).toBe(3)
         checkMarks(changed, 'the usual background dose')
+        // no change takes the dose late
+        await expect(page.getByRole('button', { name: /^Taken late/ })).toHaveCount(0)
 
         const quiz = page.locator('.scenario-quiz')
         await quiz.getByLabel(/^Your usual background dose/).check()
@@ -738,35 +740,59 @@ test.describe('background insulin and carb counting', () => {
         await expect(quiz.locator('.quiz-feedback')).toContainText(/^Right\./)
     })
 
+    test('a missed background dose: moving the next injection does not bring the missed dose back', async ({ page }) => {
+        await open(page)
+        await page.getByRole('radio', { name: 'A missed background insulin dose' }).check()
+        const status = page.getByRole('status')
+        await expect(status).toContainText('Original day: 34% in range')
+        const edit = page.getByRole('button', { name: 'Edit the day yourself' })
+        if (await edit.getAttribute('aria-expanded') === 'false') {
+            await edit.click()
+        }
+        // tonight's injection, 15 minutes earlier: the night before stays without it
+        const injection = await timelineRow(page, 'longacting')
+        const time = injection.getByLabel(/: time$/)
+        await time.fill((await time.inputValue()).replace('T22:00', 'T21:45'))
+        await page.getByRole('button', { name: 'Show this change' }).click()
+        await expect(status).toContainText(/With change[^:]*: 3\d% in range, 0% below 3\.9/)
+    })
+
     test('too much background insulin: a hypo when lunch is missed', async ({ page }) => {
         await open(page)
         await page.getByRole('radio', { name: 'Too much background insulin' }).check()
         const status = page.getByRole('status')
-        await expect(status).toContainText('Original day: 94% in range, 6% below 3.9')
+        await expect(status).toContainText('Original day: 92% in range, 4% below 3.9')
         await expect(page.locator('.model-note')).toContainText('too many for this virtual person')
         await tryChange(page, 'Less background insulin')
         await expect(status).toContainText('With change (Less background insulin): 100% in range, 0% below 3.9')
         // eating lunch instead leaves the night low
         await tryChange(page, 'Lunch as usual')
         await expect(status).toContainText('With change (Lunch as usual): 98% in range, 2% below 3.9')
+        // the hypo of the original day is treated twice, 15 minutes apart
+        await tryChange(page, 'Less background insulin')
+        const day = await drawnMarks(page)
+        expect(day.marks.filter((mark) => mark.kind === 'carbs' && mark.amount === 15 && !mark.filled).length).toBe(2)
     })
 
     test('misjudging the carbs: counting low leaves glucose high all afternoon', async ({ page }) => {
         await open(page)
         await page.getByRole('radio', { name: 'Misjudging the carbs in a meal' }).check()
         const status = page.getByRole('status')
-        await expect(status).toContainText('Original day: 61% in range')
+        await expect(status).toContainText('Original day: 63% in range')
         await tryChange(page, 'The right count: 8 units')
-        await expect(status).toContainText('With change (The right count: 8 units): 93% in range')
+        await expect(status).toContainText('With change (The right count: 8 units): 93% in range, 0% below 3.9')
         // the same meal every time, only the dose differs
         const marks = (await drawnMarks(page)).marks
         expect(marks.filter((mark) => mark.kind === 'carbs' && mark.amount === 80).length).toBe(2)
+        // counting too high is a hypo before dinner, which is treated first
         await tryChange(page, 'Counted too high: 12 units')
-        await expect(status).toContainText('below 3.9')
+        await expect(status).toContainText(/With change \(Counted too high: 12 units\): \d+% in range, [1-9]\d*% below 3\.9/)
+        const treated = (await drawnMarks(page)).marks.filter((mark) => mark.kind === 'carbs' && mark.filled)
+        expect(treated.map((mark) => mark.amount)).toEqual([60, 80, 15, 20, 60])
         const quiz = page.locator('.scenario-quiz')
-        await quiz.getByLabel(/^12 units/).check()
+        await quiz.getByLabel(/^4 units, as you counted/).check()
         await quiz.getByRole('button', { name: 'Check my answer' }).click()
-        await expect(quiz.locator('.quiz-feedback')).toContainText('serious hypo')
+        await expect(quiz.locator('.quiz-feedback')).toContainText('until about 6pm')
     })
 })
 

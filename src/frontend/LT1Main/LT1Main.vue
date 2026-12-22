@@ -358,7 +358,9 @@ export default defineComponent({
             }
             const originalRequest = this.simulationRequest(original, withExercise)
             const whatIfRequest = isWhatIf
-                ? this.simulationRequest(events, withExercise) : null
+                // a change is a change to this day: the background insulin
+                // of the days before stays that of the original day
+                ? { ...this.simulationRequest(events, withExercise), history: original } : null
 
             const timer = setTimeout(() => { this.calculating = true }, CALCULATING_DELAY)
             let loggedDay: EventSimulation, whatIf: EventSimulation | null

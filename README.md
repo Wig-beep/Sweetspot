@@ -71,6 +71,8 @@ npm run serve
   The two background insulin scenarios start with the bedtime check the evening before, so that the injection of
   that night (or its absence) is part of the day. Within the period shown only logged injections act: injections of
   earlier days are assumed before the start only, so a dose missing from the timeline is missing from the chart.
+  A change is a change to the day shown: the background insulin of the days before stays that of the original day,
+  so moving or adding an injection never changes the nights before it.
   The scenarios are illustrations for learning, calibrated to the virtual patients, and should be reviewed by diabetes
   educators before use with learners (see [src/common/TeachingScenarios.ts](src/common/TeachingScenarios.ts)).
   Each scenario ends with a short question ("Which change avoids the hypo?") with feedback on the answer chosen and
